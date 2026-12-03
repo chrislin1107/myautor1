@@ -282,6 +282,7 @@
         <button id="presetImport" role="menuitem">Import preset file…<span>.json from a colleague</span></button>
         <input id="presetFile" type="file" accept=".json" class="hidden">
         <hr>
+        <button id="offlineBtn" role="menuitem" class="hidden">Download offline version…<span>access code needed</span></button>
         <button id="manualBtn" role="menuitem">User manual<span>使用手冊 · English / 中文</span></button>
         <button id="keysMenu" role="menuitem">Keyboard shortcuts<span>?</span></button>
         <button id="tourBtn" role="menuitem">Guided tour<span>step by step</span></button>
@@ -317,7 +318,6 @@
     <input id="file" type="file" accept=".dbpr" multiple class="hidden">
     <div id="loadMsg" class="msg"></div>
     <p class="manlink"><a href="manual/index.html" target="_blank">User manual · 使用手冊 →</a></p>
-    <p id="offlineLink" class="manlink hidden"><a href="#">Download offline version · 下載離線版 →</a></p>
   </section>
 
 
@@ -2672,7 +2672,7 @@ else if (typeof exports === 'object'){
     "open a project (two files: new station + last station's _MyAuto.dbpr)": '開啟專案（兩個檔：新一站＋上一站的 _MyAuto.dbpr）',
     'Click / drag over boxes': '點／拖過格子', 'tick or untick speakers': '勾選或取消喇叭', '⇧ click': '⇧ 點', 'tick a range': '勾一段',
     'undo': '復原', 'Drag ⠿': '拖 ⠿', 'reorder groups': '調整群組順序', '2 · Custom EQ': '2 · Custom EQ', '3 · Pages': '3 · 頁面',
-    'Report…': '報告…', 'one page to print or save as PDF': '一頁，可列印或存成 PDF',
+    'Report…': '報告…', 'Download offline version…': '下載離線版…', 'access code needed': '需要授權碼', 'one page to print or save as PDF': '一頁，可列印或存成 PDF',
     'Apply house preset': '套用公司預設', 'Save as house preset': '存成公司預設', 'prefix, images, layout, custom EQ': '字首、圖片、排版、Custom EQ',
     'Export preset file…': '匯出預設檔…', 'share with colleagues': '分享給同事', 'Import preset file…': '匯入預設檔…', '.json from a colleague': '同事給的 .json',
     'Not a My Auto R1 preset file.': '這不是 My Auto R1 的預設檔。', 'Replace the house preset saved on this computer?': '要取代這台電腦裡的公司預設嗎？',
@@ -2964,11 +2964,10 @@ else if (typeof exports === 'object'){
   // ---------- 下載離線單檔版（只在線上版出現）：輸入授權碼，後端驗過才存檔。存下來的就是這個網頁本身 ----------
   // 授權碼在後端試算表的「授權碼」分頁（一人一組），每次嘗試都記在「下載紀錄」
   if (KEEPS_COPY) {
-    const link = $('offlineLink');
-    link.classList.remove('hidden');
+    const btn = $('offlineBtn');
+    btn.classList.remove('hidden');
     let busy = false;
-    link.querySelector('a').onclick = async e => {
-      e.preventDefault();
+    btn.onclick = async () => {
       if (busy) return;
       const code = prompt(I18N.T('Access code for the offline version:'));
       if (!code || !code.trim()) return;
