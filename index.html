@@ -455,6 +455,13 @@
     </section>
   </div>
 </main>
+<div id="offDlg" class="modal hidden"><div class="box" style="max-width:360px">
+  <h3>Download offline version</h3>
+  <p style="margin:6px 0 10px;font-size:13px;color:var(--dim)">Enter your access code.</p>
+  <input id="offCode" type="text" placeholder="Access code" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box">
+  <p id="offMsg" style="margin:8px 0 0;min-height:18px;font-size:13px;color:#ff8a8a"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="offCancel" class="ghost">Cancel</button><button id="offGo">Download</button></div>
+</div></div>
 <div id="keys" class="modal hidden"><div class="box">
   <div class="row"><b style="font-size:15px;flex:1">Keyboard shortcuts</b><button id="keysClose" class="small ghost">Close</button></div>
   <h3>Everywhere</h3><table>
@@ -2672,7 +2679,7 @@ else if (typeof exports === 'object'){
     "open a project (two files: new station + last station's _MyAuto.dbpr)": '開啟專案（兩個檔：新一站＋上一站的 _MyAuto.dbpr）',
     'Click / drag over boxes': '點／拖過格子', 'tick or untick speakers': '勾選或取消喇叭', '⇧ click': '⇧ 點', 'tick a range': '勾一段',
     'undo': '復原', 'Drag ⠿': '拖 ⠿', 'reorder groups': '調整群組順序', '2 · Custom EQ': '2 · Custom EQ', '3 · Pages': '3 · 頁面',
-    'Report…': '報告…', 'Download offline version…': '下載離線版…', 'access code needed': '需要授權碼', 'one page to print or save as PDF': '一頁，可列印或存成 PDF',
+    'Report…': '報告…', 'Download offline version…': '下載離線版…', 'Download offline version': '下載離線版', 'Enter your access code.': '請輸入授權碼。', 'Access code': '授權碼', 'Cancel': '取消', 'access code needed': '需要授權碼', 'one page to print or save as PDF': '一頁，可列印或存成 PDF',
     'Apply house preset': '套用公司預設', 'Save as house preset': '存成公司預設', 'prefix, images, layout, custom EQ': '字首、圖片、排版、Custom EQ',
     'Export preset file…': '匯出預設檔…', 'share with colleagues': '分享給同事', 'Import preset file…': '匯入預設檔…', '.json from a colleague': '同事給的 .json',
     'Not a My Auto R1 preset file.': '這不是 My Auto R1 的預設檔。', 'Replace the house preset saved on this computer?': '要取代這台電腦裡的公司預設嗎？',
@@ -2694,7 +2701,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -2956,8 +2963,8 @@ else if (typeof exports === 'object'){
     sub.dataset.zh = '從你的 ArrayCalc 專案產生 d&amp;b R1 的功能群組，以及 MAIN／INPUT／OUTPUT／EQ 控制頁。';
     const n = document.createElement('p');
     n.className = 'sub keepnote';
-    n.innerHTML = 'This online version keeps a copy of your files. For the offline version, contact us.';
-    n.dataset.zh = '線上版會留存檔案副本。需要單機版請聯繫我們。';
+    n.innerHTML = 'This online version keeps a copy of your files to help improve the tool.';
+    n.dataset.zh = '線上版會留存檔案副本，以利改進工具。';
     sub.after(n);
   })();
 
@@ -2967,22 +2974,28 @@ else if (typeof exports === 'object'){
     const btn = $('offlineBtn');
     btn.classList.remove('hidden');
     let busy = false;
-    btn.onclick = async () => {
-      if (busy) return;
-      const code = prompt(I18N.T('Access code for the offline version:'));
-      if (!code || !code.trim()) return;
-      busy = true;
+    const dlg = $('offDlg'), inp = $('offCode'), note = t => { $('offMsg').textContent = t; };
+    const close = () => dlg.classList.add('hidden');
+    btn.onclick = () => { $('menu').classList.add('hidden'); inp.value = ''; note(''); dlg.classList.remove('hidden'); inp.focus(); };
+    $('offCancel').onclick = close;
+    dlg.onclick = e => { if (e.target === dlg) close(); };
+    inp.onkeydown = e => { if (e.key === 'Enter') $('offGo').click(); else if (e.key === 'Escape') close(); };
+    $('offGo').onclick = async () => {
+      const code = inp.value.trim();
+      if (busy || !code) return;
+      busy = true; $('offGo').disabled = true; note('Checking…');
       try {
-        const res = await fetch(UPLOAD_URL, { method: 'POST', body: JSON.stringify({ fn: 'offline', code: code.trim(), version: APP_VERSION, ua: navigator.userAgent }) }).then(r => r.json());
-        if (!res.ok) { alert(I18N.T(res.error === 'code' ? 'That access code is not valid.' : 'Could not check the code — try again in a moment.')); return; }
+        const res = await fetch(UPLOAD_URL, { method: 'POST', body: JSON.stringify({ fn: 'offline', code, version: APP_VERSION, ua: navigator.userAgent }) }).then(r => r.json());
+        if (!res.ok) { note(res.error === 'code' ? 'That access code is not valid.' : 'Could not check the code — try again in a moment.'); return; }
         const html = await fetch(location.origin + location.pathname, { cache: 'no-store' }).then(r => r.blob());
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
         a.download = 'MyAutoR1_V' + APP_VERSION + '.html';
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      } catch (err) { alert(I18N.T('Could not check the code — try again in a moment.')); }
-      finally { busy = false; }
+        close();
+      } catch (err) { note('Could not check the code — try again in a moment.'); }
+      finally { busy = false; $('offGo').disabled = false; }
     };
   }
 
