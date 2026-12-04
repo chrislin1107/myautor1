@@ -870,6 +870,10 @@ else if (typeof exports === 'object'){
         let pageOpts = { outputRouting: true };
         const po = one(db, "select UniqueName u from Controls where ViewId = ? and UniqueName like 'MyAutoR1|opt|%'", [view.ViewId]);
         if (po) try { pageOpts = Object.assign(pageOpts, JSON.parse(po.u.slice('MyAutoR1|opt|'.length))); delete pageOpts.v; } catch (err) { /* 看不懂就照預設 */ }
+        // 略過的系統：新版直接記在選項裡。舊檔沒有才用「功能群組裡完全沒有它的通道」推——那個推法在系統只有 D12／D6 這類後級、
+        // 又被排除出 EQ 和 Mute 群組時會誤判成略過，丟回來整欄不見（2026-12-05 fuzz：Capper 上海檔的 C）
+        if (Array.isArray(pageOpts.skip)) { const names = new Set(list.map(sy => sy.name)); skip.length = 0; pageOpts.skip.forEach(n => { if (names.has(n)) skip.push(n); }); }
+        delete pageOpts.skip;
         // 拖過的區塊：我們的頁面上 UniqueName 記著的位移
         const moves = {};
         const ourViews = rows(db, 'select distinct TargetId id from Controls where ViewId = ? and Type = 4 and ActionType = 2 and TargetType = 5 and PosY = 10', [view.ViewId]).map(r => r.id).concat([view.ViewId]);
@@ -2535,7 +2539,7 @@ else if (typeof exports === 'object'){
         pages.forEach(p => p.controls.filter(c => c.logo).forEach(c => { delete c.logo; c.PictureIdDay = pid; c.PictureIdNight = pid; }));
         // 頁面選項（OUTPUT 放不放 Routing）記在 MAIN 頁 Logo 的 UniqueName，丟回來讀得回去
         const mainLogo = pages[0].controls.find(c => c.blk === 'logo');
-        if (mainLogo) mainLogo.UniqueName = OPT_TAG + JSON.stringify({ outputRouting: o.outputRouting !== false, v: pages[0].viewId });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
+        if (mainLogo) mainLogo.UniqueName = OPT_TAG + JSON.stringify({ outputRouting: o.outputRouting !== false, v: pages[0].viewId, skip: o.skip || [] });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
       }
       images.forEach((im, i) => {
         // R1 的 PictureData 是 Qt 的 QImage 序列化：4 bytes 大端 1（有圖）＋ PNG 檔（R1 自己的 templates.r2t 也是這樣存）
