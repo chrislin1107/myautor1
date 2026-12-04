@@ -1372,7 +1372,10 @@ else if (typeof exports === 'object'){
       'where g.Type = 1 order by t.path', [id]).map(r => r.d + ':' + r.ch))];
     const master = one(db, "select GroupId id from Groups where ParentId = 1 and Type = 0 and Name = 'Master'");
     const lr = one(db, "select GroupId id from Groups where ParentId = 1 and Type = 0 and Name = 'Left/Right'");
-    return { kids, find, chans, master: master && master.id, lr: lr && lr.id };
+    // Master 底下所有層的群組（淺的在前）：使用者把系統群組收進自己的資料夾（SIDE ALL › SIDE A）時用
+    const deep = id => id ? rows(db, 'with recursive t(id, d) as (select ?, 0 union all select g.GroupId, t.d + 1 from Groups g join t on g.ParentId = t.id where g.Type = 0) ' +
+      'select g.GroupId id, g.Name name, t.d d from t join Groups g on g.GroupId = t.id where t.d > 0 order by t.d, g.GroupId', [id]) : [];
+    return { kids, find, chans, deep, master: master && master.id, lr: lr && lr.id };
   }
 
   // 每個 R1 系統群組拆成欄：有「X TOPs / X SUBs」就各一欄，不然整組一欄
@@ -1380,14 +1383,36 @@ else if (typeof exports === 'object'){
     const chanMap = new Map(systems.flatMap(s => s.channels.map(c => [c.key, c])));
     const views = new Map(rows(db, 'select ViewId, Name from Views where Type = 1000').map(v => [normName(v.Name), v.ViewId]));
     const sgGroups = tree.kids(tree.master);
-    const cols = [];
+    const cols = [], renamed = [];
+    // 名字對不上時的退路（群組其實是對的，不該跳「R1 groups are older」，2026-12-05）：
+    //   1. 只差大小寫（FF Side／FF SIde）；2. 系統群組被收進 Master 底下的資料夾；
+    //   3. AutoCreate 之後在 ArrayCalc 改了名字：群組裡的後級通道跟這個系統一模一樣就是它
+    const lower = s => normName(s).toLowerCase(), sysLower = new Set(systems.map(s => lower(s.name)));
+    let deepAll = null, deepSets = null;
+    const altGroup = sys => {
+      const n = lower(sys.name);
+      let g = sgGroups.find(k => lower(k.name) === n);
+      if (g) return g;
+      deepAll = deepAll || tree.deep(tree.master);
+      g = deepAll.find(k => k.d > 1 && lower(k.name) === n);
+      if (g) return g;
+      const want = sys.channels.map(c => c.key).sort().join(',');
+      if (!want) return null;
+      deepSets = deepSets || deepAll.filter(k => !sysLower.has(lower(k.name)) && !/ (TOPs|SUBs)( \d+)?$/.test(k.name))
+        .map(k => ({ g: k, sig: tree.chans(k.id).filter(x => chanMap.has(x)).sort().join(',') }));
+      const hit = deepSets.filter(k => k.sig === want);
+      if (!hit.length) return null;
+      renamed.push({ name: sys.name, group: normName(hit[0].g.name) });
+      return hit[0].g;
+    };
     for (const sys of systems) {
-      let sg = sgGroups.find(g => normName(g.name) === sys.name), base = sys.name, onlySide = null;
+      let sg = sgGroups.find(g => normName(g.name) === normName(sys.name)), base = sys.name, onlySide = null, alt = false;
       // 拆開的「Outside L」：R1 AutoCreate 的 Master 裡是合併的「Outside」，改接 Left/Right 樹裡那一邊
       const m = !sg && /^(.*)\s+([LR])$/.exec(sys.name);
-      if (m) { base = m[1]; onlySide = m[2]; sg = sgGroups.find(g => normName(g.name) === base); }
+      if (m) { base = m[1]; onlySide = m[2]; sg = sgGroups.find(g => normName(g.name) === normName(base)); }
+      if (!sg) { sg = altGroup(sys); if (sg) { base = sg.name; onlySide = null; alt = true; } }
       if (!sg) continue;
-      const parts = tree.kids(sg.id).filter(k => normName(k.name) === base + ' TOPs' || normName(k.name) === base + ' SUBs')
+      const parts = tree.kids(sg.id).filter(k => normName(k.name) === normName(base + ' TOPs') || normName(k.name) === normName(base + ' SUBs'))
         .sort((a, b) => (a.name.endsWith('SUBs') ? 1 : 0) - (b.name.endsWith('SUBs') ? 1 : 0));
       // 左右拆開的系統（名字結尾 L / R）：Main 頁會把兩邊並成一條寬欄
       const pm = /^(.*)\s+([LR])$/.exec(sys.name);
@@ -1405,19 +1430,19 @@ else if (typeof exports === 'object'){
         const isSub = part.name.endsWith(' SUBs') || chs.every(c => c.isSub);
         const models = [...new Set(chs.flatMap(c => c.models))];
         // L/R：先找 R1 的 Left/Right 樹，沒有就之後用音箱座標自己建
-        const lrSg = tree.find(tree.lr, sys.name), lrPart = lrSg && (part === sg ? lrSg : tree.find(lrSg.id, part.name));
+        const lrSg = tree.find(tree.lr, alt ? base : sys.name), lrPart = lrSg && (part === sg ? lrSg : tree.find(lrSg.id, part.name));
         const gl = lrPart && tree.find(lrPart.id, part.name + ' L'), gr = lrPart && tree.find(lrPart.id, part.name + ' R');
         cols.push({
           // 同一個系統拆成 TOPs、SUBs 兩欄時，標題寫清楚（Side Fill TOPs／Side Fill SUBs），排到不同類別也認得出來
-          sys, name: parts.length > 1 ? whole.name : sys.name, partName: part.name, groupId: part.id, isSub, models, chs,
+          sys, name: parts.length > 1 ? (alt ? sys.name + (part.name.endsWith(' SUBs') ? ' SUBs' : ' TOPs') : whole.name) : sys.name, partName: part.name, groupId: part.id, isSub, models, chs,
           // R1 群組裡可能還留著 ArrayCalc 已經刪掉／換掉的功放通道，只用現在還在的
           left: gl ? { id: gl.id, keys: tree.chans(gl.id).filter(k => chanMap.has(k)) } : null,
           right: gr ? { id: gr.id, keys: tree.chans(gr.id).filter(k => chanMap.has(k)) } : null,
           sl: !isSub && models.some(m => SL_RE.test(m)),
           filter1: !isSub ? 'CUT' : models.some(m => INFRA_RE.test(m)) ? 'Infra' : '100Hz',
           ap: sys.ap,
-          view: views.get(sys.name) || (pm && views.get(pm[1])) || 0,
-          eqView: views.get(sys.name + ' EQ') || (pm && views.get(pm[1] + ' EQ')) || 0,
+          view: views.get(normName(sys.name)) || (pm && views.get(normName(pm[1]))) || 0,
+          eqView: views.get(normName(sys.name + ' EQ')) || (pm && views.get(normName(pm[1] + ' EQ'))) || 0,
           pairBase: pm ? pm[1] : null, pairSide: pm ? pm[2] : null,
           pairKey: pm ? pm[1] + '|' + (isSub ? 'SUBs' : 'TOPs') : null,
           wholeGroupId: onlySide ? whole.id : 0,
@@ -1443,14 +1468,14 @@ else if (typeof exports === 'object'){
           sys, name, partName: name, groupId: 0, needGroup: true, isSub, models, chs: list, left: null, right: null,
           sl: !isSub && models.some(m => SL_RE.test(m)),
           filter1: !isSub ? 'CUT' : models.some(m => INFRA_RE.test(m)) ? 'Infra' : '100Hz',
-          ap: sys.ap, view: views.get(sys.name) || (pm && views.get(pm[1])) || 0,
-          eqView: views.get(sys.name + ' EQ') || (pm && views.get(pm[1] + ' EQ')) || 0,
+          ap: sys.ap, view: views.get(normName(sys.name)) || (pm && views.get(normName(pm[1]))) || 0,
+          eqView: views.get(normName(sys.name + ' EQ')) || (pm && views.get(normName(pm[1] + ' EQ'))) || 0,
           pairBase: whole && pm ? pm[1] : null, pairSide: whole && pm ? pm[2] : null,
           pairKey: whole && pm ? pm[1] + '|' + suffix : null, wholeGroupId: 0,
         });
       }
     }
-    cols.missing = missing;
+    cols.missing = missing; cols.renamed = renamed;
     const sysOrder = new Map(systems.map((s, i) => [s, i]));
     cols.sort((a, b) => sysOrder.get(a.sys) - sysOrder.get(b.sys));   // 補的欄跟著自己系統在 ArrayCalc 的位置
 
@@ -1465,7 +1490,7 @@ else if (typeof exports === 'object'){
     const famColor = new Map();
     for (const k of rank.keys()) if (k !== 'SUB') famColor.set(k, THEME.families[famColor.size % THEME.families.length]);
     sorted.forEach(c => { c.family = familyOf(c); c.color = c.isSub ? THEME.sub : famColor.get(c.family); });
-    sorted.missing = missing;
+    sorted.missing = missing; sorted.renamed = renamed;
     return sorted;
   }
 
@@ -2383,6 +2408,7 @@ else if (typeof exports === 'object'){
         builtTree = true;
       }
       // 上次產生的頁面上、不屬於任何區塊（JoinedId 0）的元件：可能是在 R1 裡自己加的，重新產生會被清掉，最後比對後提醒
+      const madeByUs = !!one(db, "select ControlId from Controls where UniqueName like 'MyAutoR1|%' limit 1");
       const before = oursOf(db, o).views.flatMap(id => rows(db, 'select v.Name page, c.Type t, c.PosX x, c.PosY y, c.Width w, c.Height h, c.DisplayName n ' +
         'from Controls c join Views v on v.ViewId = c.ViewId where c.ViewId = ? and c.JoinedId = 0', [id]));
       const removed = cleanup(db, o);
@@ -2588,7 +2614,8 @@ else if (typeof exports === 'object'){
       const sig = (page, c) => [page, c.Type, c.PosX, c.PosY, c.Width, c.Height].join('|');
       const now = new Set(pages.flatMap(p => p.controls.map(c => sig(p.name, c))));
       const lost = new Map();
-      before.filter(c => !now.has(sig(c.page, { Type: c.t, PosX: c.x, PosY: c.y, Width: c.w, Height: c.h })))
+      // 只有真的是這個工具做的頁才比對（有 MyAutoR1 記號）：原版 AutoR1 的「Auto Main」同名頁上的元件不是「在 R1 裡自己加的」
+      (madeByUs ? before : []).filter(c => !now.has(sig(c.page, { Type: c.t, PosX: c.x, PosY: c.y, Width: c.w, Height: c.h })))
         .forEach(c => { const e = lost.get(c.page) || { page: c.page, count: 0, names: [] }; e.count++; if (c.n && e.names.length < 5) e.names.push(c.n); lost.set(c.page, e); });
       db.run('commit');
       return {
@@ -2596,7 +2623,7 @@ else if (typeof exports === 'object'){
         stale: stale.map(st => ({ root: st.rootName, prefix: st.prefix, pages: st.pages, removed: !!st.removed })),
         customEq: ids.customEq.map(c => ({ name: c.name, eq: c.eq, count: c.count, page: c.page, id: c.id, slot: c.slot ? { c: c.slot.c, r: c.slot.r } : null, ap: !!c.ap })),
         systems: systems.map(s => s.name), columns: cols.map(c => c.partName),
-        channelRows: ids.channelRows, controls: total, missing: cols.missing || [],
+        channelRows: ids.channelRows, controls: total, missing: cols.missing || [], renamed: cols.renamed || [],
         pages: pages.map(p => ({ name: p.name, controls: p.controls.length, width: p.width, height: p.height, zoom: p.zoom, fits: p.fits })),
         layouts: pages.map(p => ({ name: p.name, key: p.key, custom: p.custom, zoom: p.zoom, controls: p.controls, width: p.width, height: p.height })),
         layout: { controls: pages[0].controls, width: pages[0].width, height: pages[0].height },
@@ -2795,6 +2822,7 @@ else if (typeof exports === 'object'){
     [/^Add to “(.*)” by type:$/, (m, g) => '依類別加入「' + g + '」：'],
     [/^Pages: (.*) · group: (.*)$/, (m, p, g) => '頁面：' + p + ' · 群組：' + g],
     // 預覽操作訊息
+    [/^Renamed in ArrayCalc after AutoCreate — the R1 group with the same amp channels is used: (.*)\.$/s, (m, k) => 'AutoCreate 之後在 ArrayCalc 改過名字 —— 改用後級通道相同的 R1 群組：' + k + '。'],
     [/^Mixed amplifier types in one column \((.*)\) — the input routing buttons on INPUT \/ OUTPUT are the D90\/D40 set, so M1–M8 do nothing on the D80\/D20 channels\.$/, (m, k) => '同一欄裡混用不同後級（' + k + '）—— INPUT／OUTPUT 頁欄頂的輸入 Routing 放的是 D90／D40 那套按鈕，M1–M8 對 D80／D20 的通道無效。'],
     [/^(\d+) EQs? selected — drag one or use arrow keys to move them together · Esc clear$/, (m, k) => '選了 ' + k + ' 張 EQ —— 拖其中一張或按方向鍵，整組一起移 · Esc 取消'],
     [/^(\d+) blocks? selected — drag or arrow keys \(⇧ = 50\) · ⌘C copy · Delete remove · Esc clear$/, (m, k) => '選了 ' + k + ' 個區塊 —— 拖曳或方向鍵移動（⇧ 為 50）· ⌘C 複製 · Delete 移除 · Esc 取消'],
@@ -4099,6 +4127,8 @@ else if (typeof exports === 'object'){
       ' system page(s) still carry page buttons from another tool (e.g. the original AutoR1). Broken ones were removed, but old groups and controls may remain — in R1 run AutoCreate with “Clear existing” first, save, then drop the file here again.' });
     if (r && r.mixedAmps && r.mixedAmps.length) items.push({ lvl: 'warn', text: 'Mixed amplifier types in one column (' +
       r.mixedAmps.map(m => m.name + ': ' + m.amps.join(' + ')).join('; ') + ') — the input routing buttons on INPUT / OUTPUT are the D90/D40 set, so M1–M8 do nothing on the D80/D20 channels.' });
+    if (r && r.renamed && r.renamed.length) items.push({ lvl: 'info', go: 'project', text: 'Renamed in ArrayCalc after AutoCreate — the R1 group with the same amp channels is used: ' +
+      r.renamed.map(m => m.name + ' ← ' + m.group).join(', ') + '.' });
     if (r && r.otherRoots && r.otherRoots.length) items.push({ lvl: 'info', text: 'Other top-level groups in this file (not from AutoCreate or this tool — left as they are): ' +
       r.otherRoots.map(g => g.name + ' (' + g.members + ')').join(', ') + '.' });
     if (r && r.nameClash.length) items.push({ lvl: 'warn', go: 'pages', text: 'This project already has a page called ' + r.nameClash.join(', ') +
