@@ -1359,9 +1359,12 @@ else if (typeof exports === 'object'){
   }
 
   // ---------- 讀 R1 自己的群組樹 ----------
+  // ArrayCalc 的 Source Group 名字結尾多打空白時（「FF inOut XSL 」），R1 的群組名照原樣留著空白，
+  // 這裡的系統名是修剪過的。比對一律先收空白，不然整個系統會被當成不在 Master 裡（2026-12-05 回報）
+  const normName = s => String(s == null ? '' : s).trim().replace(/\s+/g, ' ');
   function r1Tree(db) {
     const kids = id => rows(db, 'select GroupId id, Name name from Groups where ParentId = ? and Type = 0 order by GroupId', [id]);
-    const find = (id, name) => id && kids(id).find(k => k.name === name) || null;
+    const find = (id, name) => id && kids(id).find(k => normName(k.name) === normName(name)) || null;
     // 同一個通道可能在群組裡出現兩次（舊版 R1 的 SUB 群組同時有「J-INFRAs」和「L1-R1」兩套），只留第一次
     const chans = id => [...new Set(rows(db,
       "with recursive t(id, path) as (select ?, '' union all select g.GroupId, t.path || '/' || printf('%08d', g.GroupId) " +
@@ -1375,16 +1378,16 @@ else if (typeof exports === 'object'){
   // 每個 R1 系統群組拆成欄：有「X TOPs / X SUBs」就各一欄，不然整組一欄
   function planColumns(db, systems, tree) {
     const chanMap = new Map(systems.flatMap(s => s.channels.map(c => [c.key, c])));
-    const views = new Map(rows(db, 'select ViewId, Name from Views where Type = 1000').map(v => [v.Name, v.ViewId]));
+    const views = new Map(rows(db, 'select ViewId, Name from Views where Type = 1000').map(v => [normName(v.Name), v.ViewId]));
     const sgGroups = tree.kids(tree.master);
     const cols = [];
     for (const sys of systems) {
-      let sg = sgGroups.find(g => g.name === sys.name), base = sys.name, onlySide = null;
+      let sg = sgGroups.find(g => normName(g.name) === sys.name), base = sys.name, onlySide = null;
       // 拆開的「Outside L」：R1 AutoCreate 的 Master 裡是合併的「Outside」，改接 Left/Right 樹裡那一邊
       const m = !sg && /^(.*)\s+([LR])$/.exec(sys.name);
-      if (m) { base = m[1]; onlySide = m[2]; sg = sgGroups.find(g => g.name === base); }
+      if (m) { base = m[1]; onlySide = m[2]; sg = sgGroups.find(g => normName(g.name) === base); }
       if (!sg) continue;
-      const parts = tree.kids(sg.id).filter(k => k.name === base + ' TOPs' || k.name === base + ' SUBs')
+      const parts = tree.kids(sg.id).filter(k => normName(k.name) === base + ' TOPs' || normName(k.name) === base + ' SUBs')
         .sort((a, b) => (a.name.endsWith('SUBs') ? 1 : 0) - (b.name.endsWith('SUBs') ? 1 : 0));
       // 左右拆開的系統（名字結尾 L / R）：Main 頁會把兩邊並成一條寬欄
       const pm = /^(.*)\s+([LR])$/.exec(sys.name);
