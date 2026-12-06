@@ -38,8 +38,12 @@
   #topbar h1 { font-size: 19px; }
   #menuWrap { position: relative; }
   #menuBtn { padding: 5px 11px; font-size: 16px; line-height: 1; }
-  #langBtn { padding: 5px 11px; font-size: 13px; }
-  @media (max-width: 640px) { #langBtn, #clearBtn { order: 2; } }
+  #langBtn, #logBtn { padding: 5px 11px; font-size: 13px; }
+  @media (max-width: 640px) { #langBtn, #logBtn, #clearBtn { order: 2; } }
+  #logList .ent { padding: 10px 0; border-top: 1px solid var(--line); } #logList .ent:first-child { border-top: 0; }
+  #logList .when { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #logList .where { display: inline-block; margin-left: 8px; font-size: 12px; color: var(--accent); }
+  #logList ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
   #clearBtn { padding: 5px 11px; font-size: 13px; }
   :root[lang="zh-Hant"] body.dragging main::after { content: '放開即可開啟 .dbpr'; }
   #menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
@@ -268,6 +272,7 @@
     <input id="carryFile" type="file" accept=".dbpr" class="hidden">
     <button id="clearBtn" class="ghost hidden" title="Close this file and start over (the file on disk is not touched)">Clear</button>
     <button id="dlBtn" class="hidden" disabled>Download<span class="ext"> .dbpr</span></button>
+    <button id="logBtn" class="ghost" title="What changed, and when">Log</button>
     <button id="langBtn" class="ghost" data-noi18n title="切換成中文介面">中文</button>
     <div id="menuWrap">
       <button id="menuBtn" class="ghost" title="More" aria-haspopup="true">⋯</button>
@@ -465,6 +470,10 @@
   <input id="offCode" type="text" placeholder="Access code" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box">
   <p id="offMsg" style="margin:8px 0 0;min-height:18px;font-size:13px;color:#ff8a8a"></p>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="offCancel" class="ghost">Cancel</button><button id="offGo">Download</button></div>
+</div></div>
+<div id="logDlg" class="modal hidden"><div class="box" style="max-width:560px">
+  <div class="row"><b style="font-size:15px;flex:1">Update log <span id="logVer" data-noi18n style="font-weight:400;color:var(--dim)"></span></b><button id="logClose" class="small ghost">Close</button></div>
+  <div id="logList" data-noi18n style="margin-top:6px"></div>
 </div></div>
 <div id="keys" class="modal hidden"><div class="box">
   <div class="row"><b style="font-size:15px;flex:1">Keyboard shortcuts</b><button id="keysClose" class="small ghost">Close</button></div>
@@ -2756,7 +2765,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Page name': '頁面名稱', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -3091,6 +3100,76 @@ else if (typeof exports === 'object'){
   $('manualBtn').onclick = () => window.open(manualUrl(I18N.lang), '_blank');
   if (window.MANUAL_URL) document.querySelector('.manlink a').href = manualUrl('en');
   // 中文／English：預設英文，每次打開都是英文（Chris 2026-11-02）
+  // ---------- 更新紀錄（Chris 2026-12-06）：每次發佈都在最上面加一筆——時間、改的地方、改了什麼（中英各一份） ----------
+  // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈時間（台北），w＝改的地方
+  // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
+  const CHANGELOG = [
+    { t: '2026-12-06 14:45', w: ['Header', '右上角'], en: ['Added this update log.'], zh: ['新增這個更新紀錄。'] },
+    { t: '2026-12-06 14:21', w: ['Pages', 'Pages 分頁'],
+      en: ['Every page can be renamed on its own with the new "Page name" box. The prefix name stays the default.', 'Renaming a Custom EQ page also renames it on the Custom EQ tab.'],
+      zh: ['每一頁可以單獨改名（新的「頁面名稱」輸入框），預設仍然冠字首。', 'Custom EQ 另開的分頁改名時，Custom EQ 分頁裡的頁名一起改。'] },
+    { t: '2026-12-05 02:29', w: ['Re-dropped files', '丟回產出檔'],
+      en: ['A system with only D12/D6-type amps that was left out of the EQ and Mute groups no longer loses its column.'],
+      zh: ['只用 D12／D6 這類後級、又被排除出 EQ 和 Mute 群組的系統，丟回來不會再少一欄。'] },
+    { t: '2026-12-05 01:59', w: ['Check', 'Check 分頁'],
+      en: ['Fewer false warnings: group names now match despite extra spaces, different case, folders, or a rename in ArrayCalc after AutoCreate.', 'Files made with the original AutoR1 no longer warn about controls this tool did not make.'],
+      zh: ['減少誤判的警告：群組名稱多空白、大小寫不同、收在資料夾裡、AutoCreate 後在 ArrayCalc 改名，都對得起來。', '原版 AutoR1 做過的檔，不再提示「不是這個工具放的元件」。'] },
+    { t: '2026-12-05 01:17', w: ['Check', 'Check 分頁'],
+      en: ['Fixed a false "R1 groups are older than ArrayCalc" warning when a source group name has a trailing space.'],
+      zh: ['修正 Source Group 名稱後面多一個空白時，誤跳「R1 群組比 ArrayCalc 舊」的警告。'] },
+    { t: '2026-12-04 01:06', w: ['Menu', '⋯ 選單'],
+      en: ['The offline single-file version can be downloaded from the ⋯ menu (access code needed).'],
+      zh: ['離線單檔版可以從 ⋯ 選單下載（需要授權碼）。'] },
+    { t: '2026-12-04 00:19', w: ['Online version', '線上版'], en: ['My Auto R1 is online at myautor1.acoustix.com.tw.'], zh: ['My Auto R1 線上版上線：myautor1.acoustix.com.tw。'] },
+    { t: '2026-11-28', w: ['V1.3'],
+      en: ['Custom EQ pages: select several EQ windows (click, ⇧/⌘ click, box-select) and move them together.',
+        'Output page: FF columns are grouped by amp platform, so the routing buttons always match.',
+        'Check warns when one block mixes 4-input and 16-input amps.'],
+      zh: ['Custom EQ 分頁：EQ 視窗可以多選（點選、⇧／⌘ 加選、拉框），整組一起移動。',
+        'Output 頁：FF 併欄照後級平台分開，Routing 按鈕不會對不上。',
+        '同一塊裡混用 4 路輸入和 16 路輸入的後級時，Check 會提醒。'] },
+    { t: '2026-11-13', w: ['V1.2'],
+      en: ['AP temperature / humidity window fixed: the AP group now holds TOPs only.',
+        'R1 system pages get a row of buttons that jump to the tool pages.',
+        'Input page: systems with L and R are split into two blocks. Output page: input routing buttons are back, with an on/off option.',
+        'TOPs and SUBs of the same system stay next to each other.',
+        'New files default to the prefix "Auto". Changing the prefix on a re-dropped file removes the old set.',
+        'Check warns when a file was not re-AutoCreated after another tool.'],
+      zh: ['修正 AP 溫濕度視窗無效：AP 群組只放 TOPs。',
+        'R1 的系統分頁頂端加一排按鈕，可以跳到工具做的各頁。',
+        'Input 頁：有 L／R 的系統拆成兩塊。Output 頁：加回輸入 Routing 按鈕，可以開關。',
+        '同一個系統的 TOPs 和 SUBs 排在一起。',
+        '新檔字首預設 Auto。丟回舊檔又換字首時，舊的那整套會一起移除。',
+        '用過別的工具後沒有重新 AutoCreate 的檔，Check 會提醒。'] },
+    { t: '2026-11-04', w: ['V1.1'],
+      en: ['One undo history (⌘Z) for groups, Custom EQ, page layout, images, carry-over and presets.',
+        'Check warns about controls you added in R1 yourself, because the downloaded file will not have them.',
+        'A re-dropped _MyAuto file is saved under a new name, so it never overwrites the file R1 has open.',
+        'Custom EQ pages cannot be called MAIN / INPUT / OUTPUT / EQ.',
+        'Turning ArraySight off no longer leaves broken links on the R1 system pages.',
+        'Clearer messages for files that cannot be used (R1 V2, no AutoCreate, venue only).',
+        'EQ window level box is narrower; Input page blocks no longer overlap.'],
+      zh: ['復原／重做（⌘Z）合成一條歷史：群組、Custom EQ、頁面排版、圖片、換站、預設檔都在裡面。',
+        '在 R1 裡自己加的元件，Check 會提醒「下載的檔案不會有它們」。',
+        '丟回 _MyAuto 檔時，輸出會另取檔名，不會蓋掉 R1 正開著的檔。',
+        'Custom EQ 分頁不能取名為 MAIN／INPUT／OUTPUT／EQ。',
+        '關掉 ArraySight 不會在 R1 的系統分頁留下斷掉的連結。',
+        '不能用的檔（R1 V2、沒 AutoCreate、只有場地）說明更清楚。',
+        'EQ 視窗的 Level 框改窄；Input 頁的區塊不再互相重疊。'] },
+  ];
+  (() => {
+    const dlg = $('logDlg'), close = () => dlg.classList.add('hidden');
+    $('logBtn').onclick = () => {
+      const zh = I18N.lang === 'zh';
+      $('logVer').textContent = 'V' + APP_VERSION;
+      $('logList').innerHTML = CHANGELOG.map(e => '<div class="ent"><span class="when">' + esc(e.t) + '</span><span class="where">' + esc(e.w[zh && e.w[1] ? 1 : 0]) + '</span><ul>' +
+        (zh ? e.zh : e.en).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>').join('');
+      dlg.classList.remove('hidden');
+    };
+    $('logClose').onclick = close;
+    dlg.onclick = e => { if (e.target === dlg) close(); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.classList.contains('hidden')) close(); });
+  })();
   $('langBtn').onclick = () => {
     const l = I18N.setLang(I18N.lang === 'zh' ? 'en' : 'zh');
     $('langBtn').textContent = l === 'zh' ? 'EN' : '中文';
