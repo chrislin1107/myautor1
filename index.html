@@ -3187,12 +3187,14 @@ else if (typeof exports === 'object'){
         'Speakers are now matched even when a station merges or splits left and right ("Outside L 01" = "Outside 01L"), so amp IDs, names and group settings carry over.',
         'The station comparison no longer reports a difference when only the order of speaker models differs.',
         'After undoing "Use settings from…", Check no longer says the settings were taken.',
-        'Check warns when the last station has controls you added in R1 on a blank page: the page carries over, those controls do not.'],
+        'Check warns when the last station has controls you added in R1 on a blank page: the page carries over, those controls do not.',
+        'First visit, dropping both files together: the tour no longer appears on top of the dialog. It starts after you have chosen.'],
       zh: ['上一站的後級或 ArraySight 跟這一站不一樣時，會先跳出視窗讓你選要帶哪些。版面、群組和 Custom EQ 預設勾選；後級 ID／名稱、這一站的硬體（後級型號、ArraySight）預設不勾，沒勾的維持這一站 ArrayCalc 的設定。',
         '這一站把左右合成一個系統（或反過來拆開）時，喇叭也對得起來（「Outside L 01」＝「Outside 01L」），後級 ID、名稱和群組設定帶得過去。',
         '換站比較：只是喇叭型號順序不同時，不再列成差異。',
         '復原「套用上一站設定」之後，Check 不會還寫著已套用。',
-        '上一站的空白頁上有在 R1 裡自己加的元件時，Check 會提醒：空白頁會帶過來，那些元件不會。'] },
+        '上一站的空白頁上有在 R1 裡自己加的元件時，Check 會提醒：空白頁會帶過來，那些元件不會。',
+        '第一次使用就把兩個檔一起拖進來時，導覽不會再蓋在勾選視窗上面，選完才開始。'] },
     { t: '2026-12-06', w: ['Pages', 'Pages 分頁'],
       en: ['New "+ Blank page" button: add your own empty pages after the built-in ones. Each has the page buttons, logo and title; rename it with the "Page name" box.',
         'Fill a blank page by pasting blocks from other pages (⌘C / ⌘V), or add your own controls in R1. Controls you add to a blank page in R1 are kept when you drop the file back.'],
@@ -3527,7 +3529,8 @@ else if (typeof exports === 'object'){
         sm.textContent = r.detail; sp.prepend(b); sp.append(sm); lab.append(cb, sp); box.append(lab);
         return cb;
       });
-      const done = v => { dlg.classList.add('hidden'); res(v); };
+      const tourWas = tourAt; if (tourWas >= 0) tourShow(-1);     // 導覽正在跑就先收起來，選完再接回去
+      const done = v => { dlg.classList.add('hidden'); res(v); if (tourWas >= 0) tourShow(tourWas); };
       $('carryGo').onclick = () => done(Object.fromEntries(rows.map((r, k) => [r.id, cbs[k].checked])));
       $('carryCancel').onclick = () => done(null);
       dlg.classList.remove('hidden');
@@ -5221,7 +5224,9 @@ else if (typeof exports === 'object'){
   function maybeTour() {
     if (new URLSearchParams(location.search).has('demo')) return;   // 說明書自動截圖用的 ?demo= 不跳導覽
     let seen = '1'; try { seen = localStorage.getItem('myautor1-tour'); } catch (e) { /* 不能存就不自動跳 */ }
-    if (!seen) setTimeout(() => tourShow(0), 400);
+    // 換站的勾選視窗開著時先不跳導覽，等它關掉（兩個檔一起拖進來、又是第一次用的時候會同時出現）
+    const go = () => { if ($('carryDlg').classList.contains('hidden')) tourShow(0); else setTimeout(go, 400); };
+    if (!seen) setTimeout(go, 400);
   }
 
   // 快速鍵說明：任何頁按 ? 或 ⋯ 選單
