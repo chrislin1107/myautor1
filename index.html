@@ -250,6 +250,9 @@
   .modal { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .modal.hidden { display: none; }
   .modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); max-width: 640px; width: 100%; max-height: 86vh; overflow: auto; padding: 16px 18px; }
+  .pick { display: flex; gap: 10px; align-items: flex-start; padding: 9px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+  .pick:first-child { border-top: 0; } .pick input { margin-top: 3px; } .pick b { display: block; font-size: 13px; }
+  .pick small { display: block; font-size: 12px; color: var(--dim); margin-top: 2px; } .pick .pnote { display: block; font-weight: 400; font-size: 12px; color: #e0a23a; margin-top: 2px; }
   .modal h3 { margin: 14px 0 4px; font-size: 13px; color: var(--accent); } .modal h3:first-of-type { margin-top: 6px; }
   #keys td { border: 0; padding: 2px 12px 2px 0; vertical-align: top; } #keys td:first-child { color: var(--text); font-weight: 600; white-space: nowrap; }
   #tourHi { position: fixed; z-index: 70; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); outline: 2px solid var(--accent); pointer-events: none; }
@@ -473,6 +476,12 @@
   <input id="offCode" type="text" placeholder="Access code" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box">
   <p id="offMsg" style="margin:8px 0 0;min-height:18px;font-size:13px;color:#ff8a8a"></p>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="offCancel" class="ghost">Cancel</button><button id="offGo">Download</button></div>
+</div></div>
+<div id="carryDlg" class="modal hidden"><div class="box" style="max-width:480px">
+  <b style="font-size:15px">Use settings from <span id="carryDlgFile" data-noi18n></span></b>
+  <p style="margin:6px 0 4px;font-size:13px;color:var(--dim)">This station differs from the last one. Choose what to bring over — anything unticked stays as it is in this file.</p>
+  <div id="carryRows"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button id="carryCancel" class="ghost">Cancel</button><button id="carryGo">Apply</button></div>
 </div></div>
 <div id="logDlg" class="modal hidden"><div class="box" style="max-width:560px">
   <div class="row"><b style="font-size:15px;flex:1">Update log <span id="logVer" data-noi18n style="font-weight:400;color:var(--dim)"></span></b><button id="logClose" class="small ghost">Close</button></div>
@@ -908,7 +917,15 @@ else if (typeof exports === 'object'){
             if (e.lock && !m.__lock) m.__lock = e.lock;
           } catch (err) { /* 看不懂就略過 */ }
         }
-        previous = { prefix, skip, folders, images, moves, pageOpts };
+        // 空白頁上在 R1 裡自己加的元件數（沒有我們的記號）：同一個檔丟回來會保留，換站帶不過去，網頁要提醒
+        const blankKept = {};
+        for (const r of rows(db, "select ViewId v, UniqueName u from Controls where UniqueName like 'MyAutoR1|blank|%' and ViewId in (" + ourViews.map(Number).join(',') + ')')) {
+          let key = '';
+          try { key = decodeURIComponent(r.u.split('|')[3] || ''); } catch (err) { /* 看不懂就略過 */ }
+          const n = one(db, "select count(*) n from Controls where ViewId = ? and coalesce(UniqueName, '') not like 'MyAutoR1|%'", [r.v]).n;
+          if (key && n) blankKept[key] = n;
+        }
+        previous = { prefix, skip, folders, images, moves, pageOpts, blankKept };
         prevRoot = root.id;
         break;
       }
@@ -2738,7 +2755,9 @@ else if (typeof exports === 'object'){
   const ZH = Object.assign({}, TAB, {
     // 頂部、選單
     'Download': '下載', 'Download .dbpr': '下載 .dbpr', 'Open .dbpr…': '開啟 .dbpr…', 'new project': '新專案',
-    'Use settings from…': '套用設定…', "last station's _MyAuto.dbpr": '上一站的 _MyAuto.dbpr', 'User manual': '使用手冊',
+    'Use settings from…': '套用設定…', 'Use settings from': '套用設定：', 'This station differs from the last one. Choose what to bring over — anything unticked stays as it is in this file.': '這一站跟上一站不一樣。選要帶過來的項目，沒勾的維持這個檔案原本的樣子。',
+    'Page layout and groups': '版面與群組', 'Prefix, page names, moved / deleted blocks, blank pages, images, left-out systems and group members.': '字首、分頁名稱、移動／刪除的區塊、空白分頁、圖片、略過的系統、群組成員。',
+    'Amp IDs and names': '後級 ID 和名稱', "This station's hardware": '這一站的硬體', 'overwrites what ArrayCalc set for this station': '會蓋掉這一站 ArrayCalc 的設定', 'Apply': '套用', "last station's _MyAuto.dbpr": '上一站的 _MyAuto.dbpr', 'User manual': '使用手冊',
     'Take prefix, left-out systems, group members, amp IDs/names/models, ArraySight, Custom EQ, images and page layout from another _MyAuto.dbpr (e.g. the last station) — matched by system and speaker names':
       '從另一個 _MyAuto.dbpr（例如上一站）帶入字首、略過的系統、群組成員、後級 ID／名稱／型號、ArraySight、Custom EQ、圖片與頁面排版 —— 依系統名稱和喇叭名稱對應',
     'Light theme': '淺色主題', 'Dark theme': '深色主題', 'More': '更多',
@@ -2815,7 +2834,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -2870,11 +2889,19 @@ else if (typeof exports === 'object'){
     [/^ArraySight: (.*)\.$/s, (m, l) => 'ArraySight：' + parts(l).replace(/, /g, '、') + '。'],
     [/^Left out: (.*)\.$/s, (m, l) => '略過的系統：' + l + '。'],
     [/^(\d+) channel\(s\) left out of the (.*) group\.$/s, (m, k, g) => g + ' 群組排除了 ' + k + ' 個聲道。'],
-    [/^Settings taken from (.+?): prefix, left-out systems, group members, (\d+)\/(\d+) amps \(ID, name, model\), ArraySight, (\d+) custom EQ\(s\), images and page layout\.$/s,
-      (m, f, a, b, c) => '已從 ' + f + ' 套用設定：字首、略過的系統、群組成員、' + a + '/' + b + ' 台後級（ID、名稱、型號）、ArraySight、' + c + ' 組 Custom EQ、圖片與頁面排版。'],
+    [/^Settings taken from (.+?): (.*?)\.(?: Not taken: (.*)\.)?$/s, (m, f, got, left) => {
+      const tr = t => t.replace('prefix, left-out systems, group members, images and page layout', '字首、略過的系統、群組成員、圖片與頁面排版')
+        .replace(/(\d+) custom EQ\(s\)/, '$1 組 Custom EQ').replace(/amp IDs and names \((\d+)\/(\d+) amps\)/, '後級 ID 和名稱（$1/$2 台）')
+        .replace('amp IDs and names', '後級 ID 和名稱').replace('amp models and ArraySight', '後級型號和 ArraySight').replace(/; /g, '；');
+      return '已從 ' + f + ' 套用設定：' + tr(got) + '。' + (left ? '沒有帶：' + tr(left) + '（維持這個檔案原本的）。' : '');
+    }],
+    [/^(\d+) custom EQ\(s\)\.$/, (m, n) => n + ' 組 Custom EQ。'],
+    [/^(\d+) amp\(s\) would take the ID \/ name they had at the last station\.$/, (m, n) => n + ' 台後級會換成上一站的 ID／名稱。'],
+    [/^(?:(\d+) amp model\(s\))?(?:, )?(?:(\d+) ArraySight setting\(s\))?\.$/, (m, a, b) => [a && a + ' 台後級型號', b && b + ' 個 ArraySight 設定'].filter(Boolean).join('、') + '。'],
     [/^Systems in (.+?) that this project doesn't have: (.*)\.$/s, (m, f, l) => f + ' 裡有、這個專案沒有的系統：' + l + '。'],
     [/^(\d+) speaker\(s\) from (.+?) not found here \(custom EQ \/ group members\): (.*)\.$/s, (m, k, f, l) => f + ' 裡有 ' + k + ' 顆喇叭在這裡找不到（Custom EQ／群組成員）：' + l + '。'],
     [/^Amp ID clash with the carried IDs — renumbered: (.*)\.$/s, (m, l) => '後級 ID 跟帶過來的重複，已重新編號：' + l + '。'],
+    [/^(\d+) control\(s\) you added in R1 on the blank page\(s\) of (.+?) are not carried over — the page itself is\. Copy them across in R1\.$/s, (m, k, f) => f + ' 的空白頁上有 ' + k + ' 個在 R1 裡自己加的元件帶不過來（空白頁本身有帶過來）。請在 R1 裡把它們複製過來。'],
     [/^(\d+) amp\(s\) had no match in (.+?) — they keep this file's ID and name\.$/s, (m, k, f) => '有 ' + k + ' 台後級在 ' + f + ' 裡找不到對應 —— 保留這個檔案原本的 ID 和名稱。'],
     [/^(\d+) page adjustment\(s\) no longer match a block and do nothing: (.*)$/s, (m, k, l) => '有 ' + k + ' 項頁面調整對不上任何區塊，不會生效：' + parts(l)],
     [/^(.+) has (\d+) control\(s\) this tool did not make(?: \((.*)\))?, probably added in R1\. The downloaded file will not have them — add them again in R1\.$/s,
@@ -3155,6 +3182,17 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-06', w: ['Use settings from… / presets', '換站套用上一站設定／預設檔'],
+      en: ['When the last station\'s amps or ArraySight differ from this station, a dialog lets you choose what to bring over. Page layout, groups and Custom EQ are ticked; amp IDs / names and this station\'s hardware (amp models, ArraySight) are not, so they stay as ArrayCalc set them unless you tick them.',
+        'Speakers are now matched even when a station merges or splits left and right ("Outside L 01" = "Outside 01L"), so amp IDs, names and group settings carry over.',
+        'The station comparison no longer reports a difference when only the order of speaker models differs.',
+        'After undoing "Use settings from…", Check no longer says the settings were taken.',
+        'Check warns when the last station has controls you added in R1 on a blank page: the page carries over, those controls do not.'],
+      zh: ['上一站的後級或 ArraySight 跟這一站不一樣時，會先跳出視窗讓你選要帶哪些。版面、群組和 Custom EQ 預設勾選；後級 ID／名稱、這一站的硬體（後級型號、ArraySight）預設不勾，沒勾的維持這一站 ArrayCalc 的設定。',
+        '這一站把左右合成一個系統（或反過來拆開）時，喇叭也對得起來（「Outside L 01」＝「Outside 01L」），後級 ID、名稱和群組設定帶得過去。',
+        '換站比較：只是喇叭型號順序不同時，不再列成差異。',
+        '復原「套用上一站設定」之後，Check 不會還寫著已套用。',
+        '上一站的空白頁上有在 R1 裡自己加的元件時，Check 會提醒：空白頁會帶過來，那些元件不會。'] },
     { t: '2026-12-06', w: ['Pages', 'Pages 分頁'],
       en: ['New "+ Blank page" button: add your own empty pages after the built-in ones. Each has the page buttons, logo and title; rename it with the "Page name" box.',
         'Fill a blank page by pasting blocks from other pages (⌘C / ⌘V), or add your own controls in R1. Controls you add to a blank page in R1 are kept when you drop the file back.'],
@@ -3331,6 +3369,24 @@ else if (typeof exports === 'object'){
   // 通道、功放、陣列都用「系統｜音箱名」（Main|Main 01L）、陣列名對應，換站後 DeviceId／通道編號不同也套得上；
   // 對不上的記在 carry，Check 頁列出來
   let carry = null;
+  // 喇叭對應：先照「系統｜喇叭名」完全一樣的；對不上再試 L／R 拆開或合併的寫法（「Outside L 01」＝「Outside 01L」，
+  // 這一站把左右合成一個系統或反過來時，換站才帶得過去。2026-12-06 貴陽→鄭州實測少了一半）。只在兩邊都唯一時才用
+  const canonLabel = l => String(l).replace(/^(.*?)\s+([LR])\s+(\d+)$/, '$1 $3$2').replace(/\s+/g, ' ').trim().toLowerCase();
+  function labelIndex(systems, val) {
+    const exact = new Map(), canon = new Map(), dup = new Set();
+    systems.forEach(sy => sy.channels.forEach(c => {
+      exact.set(sy.name + '|' + c.label, val(c));
+      const k = canonLabel(c.label);
+      if (canon.has(k)) dup.add(k); else canon.set(k, val(c));
+    }));
+    dup.forEach(k => canon.delete(k));
+    return { exact, canon, fuzzy: 0, get(l) {
+      if (exact.has(l)) return exact.get(l);
+      const v = canon.get(canonLabel(l.slice(l.indexOf('|') + 1)));
+      if (v !== undefined) this.fuzzy++;
+      return v;
+    } };
+  }
   $('carryBtn').onclick = () => $('carryFile').click();
   $('carryFile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = '';
@@ -3351,27 +3407,13 @@ else if (typeof exports === 'object'){
     } catch (err) { alert(I18N.T('Cannot read ' + file.name + ': ' + err.message)); return; }
     const P = tpl.previous;
     const tLabel = new Map(tpl.systems.flatMap(sy => sy.channels.map(c => [c.key, sy.name + '|' + c.label])));
-    const cKey = new Map(analysis.systems.flatMap(sy => sy.channels.map(c => [sy.name + '|' + c.label, c.key])));
-    const rep = { file: file.name, systems: [], channels: new Set(), devices: 0, devMatched: 0, arrays: [], ceq: 0 };
+    const cKey = labelIndex(analysis.systems, c => c.key);
+    const rep = { file: file.name, systems: [], channels: new Set(), devices: analysis.devices.length, devMatched: 0, arrays: [], ceq: 0, renumbered: [], kept: 0 };
     const mapKey = k => { const l = tLabel.get(k), c = l && cKey.get(l); if (l && !c) rep.channels.add(l); return c; };
-    // 前綴、略過的系統
-    $('prefix').value = P.prefix; $('prefix').oninput(); setPageOpts(P.pageOpts);
-    const names = new Set(analysis.systems.map(sy => sy.name));
-    rep.systems = tpl.systems.map(sy => sy.name).filter(n => !names.has(n));
-    document.querySelectorAll('[data-sys]').forEach(c => { c.checked = !P.skip.includes(c.dataset.sys); });
-    $('sysCount').textContent = [...document.querySelectorAll('[data-sys]')].filter(c => c.checked).length + ' / ' + analysis.systems.length;
-    // 群組成員：那邊勾掉的通道，這邊也勾掉
-    Object.keys(exclude).forEach(k => delete exclude[k]);
-    for (const fo of cand) {
-      const had = new Set(P.folders[fo.name] || fo.channels.map(c => c.key));
-      const ex = fo.channels.map(c => c.key).filter(k => !had.has(k)).map(mapKey).filter(Boolean);
-      if (ex.length) exclude[fo.name] = new Set(ex);
-    }
-    // 功放：每台照它推的音箱找那邊同一台（多數決），帶過 ID、名字、型號
-    devEdits.clear();
+    // ---- 先算好每一類會帶什麼，這裡還不動任何設定 ----
+    // 功放：每台照它推的音箱找那邊同一台（多數決）。一對一：票數最多的配對先配，那邊一台只給這邊一台（不然兩台會拿到同一個 ID）
     const tDev = new Map(tpl.devices.map(d => [d.id, d]));
-    const tDevOf = new Map(tpl.systems.flatMap(sy => sy.channels.map(c => [sy.name + '|' + c.label, c.device])));
-    // 一對一：票數最多的配對先配，那邊一台只給這邊一台（不然兩台會拿到同一個 ID）
+    const tDevOf = labelIndex(tpl.systems, c => c.device);
     const pairs = [];
     for (const d of analysis.devices) {
       const votes = new Map();
@@ -3380,49 +3422,116 @@ else if (typeof exports === 'object'){
       }));
       votes.forEach((n, t) => pairs.push({ d, t: tDev.get(t), n }));
     }
-    rep.devices = analysis.devices.length;
-    const usedC = new Set(), usedT = new Set(), taken = new Set();
+    const usedC = new Set(), usedT = new Set(), match = [];
     for (const { d, t } of pairs.sort((a, b) => b.n - a.n)) {
       if (!t || usedC.has(d.id) || usedT.has(t.id)) continue;
       usedC.add(d.id); usedT.add(t.id); rep.devMatched++;
-      taken.add(t.subnet + '.' + t.device);
-      const e = {};
-      if (t.subnet !== d.subnet || t.device !== d.device) Object.assign(e, { subnet: t.subnet, device: t.device });
-      if (t.name !== d.name) e.name = t.name;
-      if (t.model !== d.model && (MyAutoR1.AMP_MODELS[t.model] || {}).ch === (MyAutoR1.AMP_MODELS[d.model] || {}).ch) e.model = t.model;
-      if (Object.keys(e).length) devEdits.set(d.id, e);
+      match.push({ d, t, id: t.subnet !== d.subnet || t.device !== d.device, name: t.name !== d.name,
+        model: t.model !== d.model && (MyAutoR1.AMP_MODELS[t.model] || {}).ch === (MyAutoR1.AMP_MODELS[d.model] || {}).ch });
     }
-    // 沒配到的功放保留原本的 ID；跟帶過來的撞號就換成同一個 subnet 下一個沒用到的
-    rep.renumbered = [];
-    for (const d of analysis.devices.filter(d => !usedC.has(d.id))) {
-      let id = d.subnet + '.' + d.device;
-      if (taken.has(id)) {
-        let n = 1; while (taken.has(d.subnet + '.' + n) && n < 99) n++;
-        devEdits.set(d.id, { subnet: d.subnet, device: n });
-        rep.renumbered.push((d.name || d.model) + ' ' + fmtId(d.subnet, d.device) + ' → ' + fmtId(d.subnet, n));
-        id = d.subnet + '.' + n;
-      }
-      taken.add(id);
-    }
-    // ArraySight：照陣列名
-    asEdits.clear();
+    // ArraySight：照陣列名，只算跟這個檔不一樣的
+    const asPlan = [];
     for (const a of analysis.arrays) {
       const t = tpl.arrays.find(x => x.label === a.label);
       if (!t) { rep.arrays.push(a.label); continue; }
-      asEdits.set(a.sg, t.arraySight ? { enabled: true, subnet: t.arraySight.subnet, device: t.arraySight.device } : { enabled: false });
+      const c = a.arraySight, n = t.arraySight;
+      if (!(!c && !n) && !(c && n && c.subnet === n.subnet && c.device === n.device)) asPlan.push({ a, n });
     }
-    // Custom EQ、圖片、頁面排版
-    ceqs = ceqsFrom(tpl.customEq.map(c => Object.assign({}, c, { keys: c.keys.map(mapKey).filter(Boolean) })).filter(c => c.keys.length));
-    rep.ceq = ceqs.length; ceqActive = 0; ceqLast = null;
-    images.splice(0).forEach(im => URL.revokeObjectURL(im.url));
-    for (const im of P.images) await addImageData(im.name, im.data, im);
-    moves = JSON.parse(JSON.stringify(P.moves || {}));
+    // ---- 要帶哪幾類：版面和 Custom EQ 是「習慣怎麼排」，預設帶；後級 ID／名稱、型號、ArraySight 是「這一站實際的東西」，
+    // 預設不帶（2026-12-06 換站實測：三亞 FF EX 的型號、ArraySight 被上一站蓋掉）。這幾類都沒有要改的就不問，直接帶 ----
+    const nId = match.filter(m => m.id || m.name).length, nModel = match.filter(m => m.model).length, nAs = asPlan.length;
+    let pick = { layout: true, ceq: true, ids: false, hw: false };
+    if (nId || nModel || nAs) {
+      pick = await pickCarry(file.name, [
+        { id: 'layout', on: true, title: 'Page layout and groups', detail: 'Prefix, page names, moved / deleted blocks, blank pages, images, left-out systems and group members.' },
+        tpl.customEq.length && { id: 'ceq', on: true, title: 'Custom EQ', detail: tpl.customEq.length + ' custom EQ(s).' },
+        nId && { id: 'ids', on: false, title: 'Amp IDs and names', detail: nId + ' amp(s) would take the ID / name they had at the last station.' },
+        (nModel || nAs) && { id: 'hw', on: false, title: 'This station\'s hardware', tag: 'overwrites what ArrayCalc set for this station',
+          detail: [nModel && nModel + ' amp model(s)', nAs && nAs + ' ArraySight setting(s)'].filter(Boolean).join(', ') + '.' },
+      ].filter(Boolean));
+      if (!pick || !Object.values(pick).some(Boolean)) return;
+    }
+    rep.pick = pick;
+    if (pick.layout) {
+      // 前綴、分頁、略過的系統
+      $('prefix').value = P.prefix; $('prefix').oninput(); setPageOpts(P.pageOpts);
+      const names = new Set(analysis.systems.map(sy => sy.name));
+      rep.systems = tpl.systems.map(sy => sy.name).filter(n => !names.has(n));
+      document.querySelectorAll('[data-sys]').forEach(c => { c.checked = !P.skip.includes(c.dataset.sys); });
+      $('sysCount').textContent = [...document.querySelectorAll('[data-sys]')].filter(c => c.checked).length + ' / ' + analysis.systems.length;
+      // 群組成員：那邊勾掉的通道，這邊也勾掉
+      Object.keys(exclude).forEach(k => delete exclude[k]);
+      for (const fo of cand) {
+        const had = new Set(P.folders[fo.name] || fo.channels.map(c => c.key));
+        const ex = fo.channels.map(c => c.key).filter(k => !had.has(k)).map(mapKey).filter(Boolean);
+        if (ex.length) exclude[fo.name] = new Set(ex);
+      }
+      // 圖片、頁面排版
+      images.splice(0).forEach(im => URL.revokeObjectURL(im.url));
+      for (const im of P.images) await addImageData(im.name, im.data, im);
+      moves = JSON.parse(JSON.stringify(P.moves || {}));
+      // 上一站空白頁上在 R1 裡自己加的元件帶不過來（它們接的群組、後級在這個檔是另一套 ID）
+      rep.kept = Object.entries(P.blankKept || {}).filter(([k]) => ((P.pageOpts || {}).blank || []).includes(k)).reduce((n, [, v]) => n + v, 0);
+    }
+    if (pick.ceq) {
+      ceqs = ceqsFrom(tpl.customEq.map(c => Object.assign({}, c, { keys: c.keys.map(mapKey).filter(Boolean) })).filter(c => c.keys.length));
+      rep.ceq = ceqs.length; ceqActive = 0; ceqLast = null;
+    }
+    // 功放：只改勾選的那幾欄，沒勾的維持原樣（含之前自己手改的）
+    if (pick.ids || pick.hw) for (const m of match) {
+      const e = Object.assign({}, devEdits.get(m.d.id));
+      if (pick.ids) {
+        delete e.subnet; delete e.device; delete e.name;
+        if (m.id) Object.assign(e, { subnet: m.t.subnet, device: m.t.device });
+        if (m.name) e.name = m.t.name;
+      }
+      if (pick.hw) { delete e.model; if (m.model) e.model = m.t.model; }
+      if (Object.keys(e).length) devEdits.set(m.d.id, e); else devEdits.delete(m.d.id);
+    }
+    if (pick.ids) {
+      // 沒配到的功放保留原本的 ID；跟帶過來的撞號就換成同一個 subnet 下一個沒用到的
+      const taken = new Set(match.map(m => m.t.subnet + '.' + m.t.device));
+      for (const d of analysis.devices.filter(d => !usedC.has(d.id))) {
+        let id = d.subnet + '.' + d.device;
+        const e = Object.assign({}, devEdits.get(d.id)); delete e.subnet; delete e.device;
+        if (taken.has(id)) {
+          let n = 1; while (taken.has(d.subnet + '.' + n) && n < 99) n++;
+          Object.assign(e, { subnet: d.subnet, device: n });
+          rep.renumbered.push((d.name || d.model) + ' ' + fmtId(d.subnet, d.device) + ' → ' + fmtId(d.subnet, n));
+          id = d.subnet + '.' + n;
+        }
+        if (Object.keys(e).length) devEdits.set(d.id, e); else devEdits.delete(d.id);
+        taken.add(id);
+      }
+    }
+    if (pick.hw) for (const { a, n } of asPlan) asEdits.set(a.sg, n ? { enabled: true, subnet: n.subnet, device: n.device } : { enabled: false });
     rep.channels = [...rep.channels];
+    rep.fuzzy = cKey.fuzzy + tDevOf.fuzzy;
     rep.diff = stationDiff(tpl, analysis);
     carry = rep;
     renderDevices(); renderArrays(); renderCustom(); renderImgList();
     run();
     showTab('check');
+  }
+  // 換站要帶哪幾類：回傳 { id: 勾了沒 }，按取消回 null
+  function pickCarry(name, rows) {
+    return new Promise(res => {
+      const dlg = $('carryDlg'), box = $('carryRows');
+      $('carryDlgFile').textContent = name; box.innerHTML = '';
+      const cbs = rows.map(r => {
+        const lab = document.createElement('label'); lab.className = 'pick';
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = r.on;
+        const sp = document.createElement('span'), b = document.createElement('b'), sm = document.createElement('small');
+        b.append(document.createTextNode(r.title));
+        if (r.tag) { const t = document.createElement('span'); t.className = 'pnote'; t.textContent = r.tag; sp.append(t); }
+        sm.textContent = r.detail; sp.prepend(b); sp.append(sm); lab.append(cb, sp); box.append(lab);
+        return cb;
+      });
+      const done = v => { dlg.classList.add('hidden'); res(v); };
+      $('carryGo').onclick = () => done(Object.fromEntries(rows.map((r, k) => [r.id, cbs[k].checked])));
+      $('carryCancel').onclick = () => done(null);
+      dlg.classList.remove('hidden');
+    });
   }
 
   // ---------- 公司預設（house preset）：字首、略過的系統、群組成員、Custom EQ、圖片、頁面排版 ----------
@@ -3451,7 +3560,7 @@ else if (typeof exports === 'object'){
   let presetRep = null;
   async function applyPreset(P, from) {
     if (!P || P.kind !== 'MyAutoR1 preset') { alert(I18N.T('Not a My Auto R1 preset file.')); return; }
-    const cKey = new Map(analysis.systems.flatMap(sy => sy.channels.map(c => [sy.name + '|' + c.label, c.key])));
+    const cKey = labelIndex(analysis.systems, c => c.key);
     const miss = new Set(), keys = ls => ls.map(l => { const k = cKey.get(l); if (!k) miss.add(l); return k; }).filter(Boolean);
     $('prefix').value = P.prefix || ''; $('prefix').oninput(); setPageOpts(P.pageOpts);
     document.querySelectorAll('[data-sys]').forEach(c => { c.checked = !(P.skip || []).includes(c.dataset.sys); });
@@ -3497,7 +3606,8 @@ else if (typeof exports === 'object'){
     const sysMap = x => new Map(x.systems.map(sy => [sy.name, sy]));
     const A = sysMap(a), B = sysMap(b), rows = [];
     const models = sy => { const m = {}; sy.channels.forEach(c => c.models.forEach(x => { m[x] = (m[x] || 0) + 1; })); return m; };
-    const fmtM = m => Object.entries(m).map(([k, n]) => n + '× ' + k).join(', ') || '—';
+    // 照型號名排序：兩站數量一樣、只是順序不同時不能算成差異（2026-12-06 換站測試：三亞 Delay1 R 誤報）
+    const fmtM = m => Object.entries(m).sort((p, q) => p[0] < q[0] ? -1 : 1).map(([k, n]) => n + '× ' + k).join(', ') || '—';
     for (const n of new Set([...A.keys(), ...B.keys()])) {
       const x = A.get(n), y = B.get(n);
       if (!x || !y) { rows.push({ kind: 'System', name: n, before: x ? x.channels.length + ' ch' : '—', after: y ? y.channels.length + ' ch' : '—', note: x ? 'removed' : 'new' }); continue; }
@@ -4221,8 +4331,12 @@ else if (typeof exports === 'object'){
     const s = stateNow();
     if (histNow !== null && s !== histNow) { hist.push(histNow); if (hist.length > 80) hist.shift(); future = []; }
     histNow = s; updUndo();
+    // 這一步是不是換站／套預設來的：復原回到之前的狀態時，Check 不能還寫著「已套用上一站的設定」
+    repOf.set(s, { carry, presetRep });
+    if (repOf.size > 200) repOf.delete(repOf.keys().next().value);
   }
-  function resetHistory() { hist = []; future = []; histNow = null; track(); savedState = histNow; }
+  const repOf = new Map();
+  function resetHistory() { repOf.clear(); hist = []; future = []; histNow = null; track(); savedState = histNow; }
   // 有改過、還沒下載
   const dirty = () => !!(analysis && analysis.r1Ready && histNow !== null && histNow !== savedState);
   function updUndo() { $('ceqUndo').disabled = !hist.length; if (typeof toolBtns === 'function' && layouts) toolBtns(); }
@@ -4240,6 +4354,7 @@ else if (typeof exports === 'object'){
     moves = S.moves;
     keepStale.clear(); S.stale.forEach(x => keepStale.add(x));
     images.splice(0, images.length, ...S.images.filter(([id]) => imgById.has(id)).map(([id, x, y, w, h]) => Object.assign(imgById.get(id), { x, y, w, h })));
+    { const rp = repOf.get(json); carry = rp ? rp.carry : null; presetRep = rp ? rp.presetRep : null; }
     histNow = json; sel.clear(); eqSel.clear();   // 先設好：下面重畫時的 track() 才不會把復原本身記成新的一步
     renderDevices(); renderArrays(); renderCustom(); renderImgList();
     run();
@@ -4329,14 +4444,18 @@ else if (typeof exports === 'object'){
     }
     // 換站套用的設定：對不上的列出來
     if (carry) {
-      items.push({ lvl: 'info', text: 'Settings taken from ' + carry.file + ': prefix, left-out systems, group members, ' + carry.devMatched + '/' + carry.devices +
-        ' amps (ID, name, model), ArraySight, ' + carry.ceq + ' custom EQ(s), images and page layout.' });
+      const pk = carry.pick, got = [pk.layout && 'prefix, left-out systems, group members, images and page layout', pk.ceq && carry.ceq + ' custom EQ(s)',
+        pk.ids && 'amp IDs and names (' + carry.devMatched + '/' + carry.devices + ' amps)', pk.hw && 'amp models and ArraySight'].filter(Boolean);
+      const left = [!pk.ids && 'amp IDs and names', !pk.hw && 'amp models and ArraySight'].filter(Boolean);
+      items.push({ lvl: 'info', text: 'Settings taken from ' + carry.file + ': ' + got.join('; ') + '.' + (left.length ? ' Not taken: ' + left.join('; ') + '.' : '') });
+      if (carry.fuzzy) items.push({ lvl: 'info', text: 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).' });
+      if (carry.kept) items.push({ lvl: 'warn', go: 'pages', text: carry.kept + ' control(s) you added in R1 on the blank page(s) of ' + carry.file + ' are not carried over — the page itself is. Copy them across in R1.' });
       if (carry.systems.length) items.push({ lvl: 'warn', go: 'project', text: 'Systems in ' + carry.file + ' that this project doesn\'t have: ' + carry.systems.join(', ') + '.' });
       if (carry.channels.length) items.push({ lvl: 'warn', go: 'groups', text: carry.channels.length + ' speaker(s) from ' + carry.file + ' not found here (custom EQ / group members): ' +
         carry.channels.slice(0, 8).map(l => l.replace('|', ' › ')).join(', ') + (carry.channels.length > 8 ? '…' : '') + '.' });
       if (carry.renumbered.length) items.push({ lvl: 'warn', go: 'project', text: 'Amp ID clash with the carried IDs — renumbered: ' + carry.renumbered.join(', ') + '.' });
-      if (carry.devMatched < carry.devices) items.push({ lvl: 'warn', go: 'project', text: (carry.devices - carry.devMatched) + ' amp(s) had no match in ' + carry.file + ' — they keep this file\'s ID and name.' });
-      if (carry.arrays.length) items.push({ lvl: 'warn', go: 'project', text: 'ArraySight: no array with the same name in ' + carry.file + ' for ' + carry.arrays.join(', ') + '.' });
+      if (pk.ids && carry.devMatched < carry.devices) items.push({ lvl: 'warn', go: 'project', text: (carry.devices - carry.devMatched) + ' amp(s) had no match in ' + carry.file + ' — they keep this file\'s ID and name.' });
+      if (pk.hw && carry.arrays.length) items.push({ lvl: 'warn', go: 'project', text: 'ArraySight: no array with the same name in ' + carry.file + ' for ' + carry.arrays.join(', ') + '.' });
     }
     // 區塊的移動／刪除／貼上對不上任何區塊（換站、系統改名或沒勾）：不會生效
     if (r && r.orphans.length) {
