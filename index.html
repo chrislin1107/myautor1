@@ -38,8 +38,8 @@
   #topbar h1 { font-size: 19px; }
   #menuWrap { position: relative; }
   #menuBtn { padding: 5px 11px; font-size: 16px; line-height: 1; }
-  #langBtn, #logBtn { padding: 5px 11px; font-size: 13px; }
-  @media (max-width: 640px) { #langBtn, #logBtn, #clearBtn { order: 2; } }
+  #langBtn { padding: 5px 11px; font-size: 13px; }
+  @media (max-width: 640px) { #langBtn, #clearBtn { order: 2; } }
   #logList .ent { padding: 10px 0; border-top: 1px solid var(--line); } #logList .ent:first-child { border-top: 0; }
   #logList .when { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; margin-bottom: 4px; } #logList .item + .item { margin-top: 8px; }
   #logList .where { display: inline-block; font-size: 12px; color: var(--accent); }
@@ -275,7 +275,6 @@
     <input id="carryFile" type="file" accept=".dbpr" class="hidden">
     <button id="clearBtn" class="ghost hidden" title="Close this file and start over (the file on disk is not touched)">Clear</button>
     <button id="dlBtn" class="hidden" disabled>Download<span class="ext"> .dbpr</span></button>
-    <button id="logBtn" class="ghost" title="What changed, and when">Log</button>
     <button id="langBtn" class="ghost" data-noi18n title="切換成中文介面">中文</button>
     <div id="menuWrap">
       <button id="menuBtn" class="ghost" title="More" aria-haspopup="true">⋯</button>
@@ -293,6 +292,7 @@
         <button id="offlineBtn" role="menuitem" class="hidden">Download offline version…<span>access code needed</span></button>
         <button id="manualBtn" role="menuitem">User manual<span>使用手冊 · English / 中文</span></button>
         <button id="keysMenu" role="menuitem">Keyboard shortcuts<span>?</span></button>
+        <button id="logBtn" role="menuitem">Update log<span>what changed, and when</span></button>
         <button id="tourBtn" role="menuitem">Guided tour<span>step by step</span></button>
         <button id="themeBtn" role="menuitem">Light theme</button>
       </div>
@@ -2834,7 +2834,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -3182,6 +3182,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-07', w: ['Menu', '⋯ 選單'], en: ['The update log moved into the ⋯ menu.'], zh: ['更新紀錄移到 ⋯ 選單裡。'] },
     { t: '2026-12-06', w: ['Use settings from…', '換站套用上一站設定'],
       en: ['A dialog lets you choose what to bring over. Amp IDs / names and this station\'s hardware are off by default.',
         'Speakers still match when a station merges or splits left and right.'],
