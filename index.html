@@ -928,7 +928,10 @@ else if (typeof exports === 'object'){
     // 存檔的 R1／資料庫版本：比驗證過的新就在 Check 提醒
     let ver = null;
     try { ver = one(db, 'select AppVersionR1 r1, DbVersion db from ProjectInformation'); } catch (e) { /* 沒這欄就算了 */ }
-    return { systems: list, devices, arrays, customEq, previous, r1Tables, r1Old, r1Ready, r1Version: (ver && ver.r1) || '', dbVersion: (ver && ver.db) || '' };
+    // 專案資訊（ArrayCalc 的 Project 欄位）：線上版留存紀錄用來認這是誰的哪一場
+    let project = null;
+    try { project = one(db, 'select ProjectName name, AuthorName author, ProjectDateTime date, AuthorDateTime saved, Comment comment from ProjectInformation'); } catch (e) { /* 沒這幾欄就算了 */ }
+    return { systems: list, devices, arrays, customEq, previous, r1Tables, r1Old, r1Ready, r1Version: (ver && ver.r1) || '', dbVersion: (ver && ver.db) || '', project: project || {} };
   }
 
   // ---------- 控制元件 ----------
@@ -2982,6 +2985,12 @@ else if (typeof exports === 'object'){
       upSent.add(id);
       const info = { kind, name: (UP_TEST ? 'TEST ' : '') + name, session: upSession, version: APP_VERSION, lang: I18N.lang, ua: navigator.userAgent,
         systems: analysis ? analysis.systems.length : 0, r1: analysis ? analysis.r1Version : '' };
+      // 認這是誰的哪一場：ArrayCalc 的專案資訊、系統名稱；下載時再加使用者打的前綴
+      if (analysis) {
+        const pr = analysis.project || {}, cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+        Object.assign(info, { project: cut(pr.name, 200), author: cut(pr.author, 100), projectDate: cut(pr.date, 30), savedDate: cut(pr.saved, 30),
+          comment: cut(pr.comment, 1000), systemNames: cut(analysis.systems.map(sy => sy.name).join(', '), 1000), prefix: kind === 'auto' ? cut($('prefix').value, 60) : '' });
+      }
       let body = bytes, gz = false;
       if (window.CompressionStream) {
         body = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
