@@ -41,8 +41,8 @@
   #langBtn, #logBtn { padding: 5px 11px; font-size: 13px; }
   @media (max-width: 640px) { #langBtn, #logBtn, #clearBtn { order: 2; } }
   #logList .ent { padding: 10px 0; border-top: 1px solid var(--line); } #logList .ent:first-child { border-top: 0; }
-  #logList .when { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
-  #logList .where { display: inline-block; margin-left: 8px; font-size: 12px; color: var(--accent); }
+  #logList .when { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; margin-bottom: 4px; } #logList .item + .item { margin-top: 8px; }
+  #logList .where { display: inline-block; font-size: 12px; color: var(--accent); }
   #logList ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
   #clearBtn { padding: 5px 11px; font-size: 13px; }
   :root[lang="zh-Hant"] body.dragging main::after { content: '放開即可開啟 .dbpr'; }
@@ -417,6 +417,9 @@
       <div class="row" style="margin-bottom:10px;gap:8px">
         <label class="row" style="gap:8px" title="Name of the selected page in R1. Clear it to go back to the prefix name.">Page name <input id="pageNameIn" type="text" maxlength="60" style="width:260px"></label>
         <button id="pageNameReset" class="ghost hidden" title="Back to the prefix name">Reset name</button>
+        <span style="flex:1"></span>
+        <button id="pageAdd" class="ghost" title="Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.">+ Blank page</button>
+        <button id="pageDel" class="ghost hidden" title="Remove this blank page">Delete page</button>
       </div>
       <div class="toolbar">
         <div class="tgroup"><span class="tlabel">Zoom</span>
@@ -1136,6 +1139,7 @@ else if (typeof exports === 'object'){
   const DEFAULTS = {
     prefix: '',               // 根群組「<prefix> R1」、控制頁「<prefix> Main」；留空 = AUTO R1、MAIN／INPUT／OUTPUT／EQ
     skip: [],                 // 不要放進來的系統名稱
+    blankPages: [],           // 另外加的空白頁（頁面 key，預設頁名＝前綴＋key）：只有導覽列、Logo、標題
     buildR1Tree: false,       // 備案：檔案沒按過 R1 AutoCreate 時自己補表、建群組樹。
                               // 預設關閉——正常流程要先在 R1 按 AutoCreate，它還會建每個系統的分頁
     zoom: 70,                 // 每頁先用這個縮放（%）試排；整頁塞不進畫面就自動縮小，最小 minZoom
@@ -2210,6 +2214,10 @@ else if (typeof exports === 'object'){
   const OPT_TAG = 'MyAutoR1|opt|';
   const MOVE_TAG = 'MyAutoR1|move|';
   const EDIT_TAG = 'MyAutoR1|edit|';
+  // 使用者自己加的空白頁（o.blankPages，2026-12-06 Chris）：Logo 記「這頁是空白頁＋頁面 key」，我們放的每個元件都有 MyAutoR1| 記號，
+  // 沒記號的＝在 R1 裡自己加的，丟回來重新產生時原樣搬到新的那一頁（其他頁不搬，只在 Check 提醒）
+  const BLANK_TAG = 'MyAutoR1|blank|';
+  const GEN_TAG = 'MyAutoR1|gen|';
   function blockKeys(controls) {
     const keys = new Map(), seen = new Map();
     const blks = new Set(controls.map(c => c.blk));
@@ -2440,7 +2448,23 @@ else if (typeof exports === 'object'){
       }
       // 上次產生的頁面上、不屬於任何區塊（JoinedId 0）的元件：可能是在 R1 裡自己加的，重新產生會被清掉，最後比對後提醒
       const madeByUs = !!one(db, "select ControlId from Controls where UniqueName like 'MyAutoR1|%' limit 1");
-      const before = oursOf(db, o).views.flatMap(id => rows(db, 'select v.Name page, c.Type t, c.PosX x, c.PosY y, c.Width w, c.Height h, c.DisplayName n ' +
+      // 空白頁上在 R1 裡自己加的元件（沒有我們的記號）：先收起來，產生完放回同一個 key 的空白頁
+      const keepOld = new Map(), keepViews = new Set(), oldGroups = new Map();
+      const groupPaths = root => rows(db, "with recursive t(id, path) as (select ?, '' union all select g.GroupId, t.path || '/' || g.Name from Groups g join t on g.ParentId = t.id where g.Type = 0) select id, path from t", [root]);
+      {
+        const f = oursOf(db, o);
+        for (const id of f.views) {
+          const tag = one(db, 'select UniqueName u from Controls where ViewId = ? and UniqueName like ?', [id, BLANK_TAG + '%']);
+          if (!tag) continue;
+          let key = '';
+          try { key = decodeURIComponent(tag.u.split('|')[3] || ''); } catch (err) { /* 看不懂就不搬 */ }
+          if (!key) continue;
+          keepViews.add(id);
+          keepOld.set(key, rows(db, "select * from Controls where ViewId = ? and coalesce(UniqueName, '') not like 'MyAutoR1|%' order by ControlId", [id]));
+        }
+        if (f.root && keepOld.size) groupPaths(f.root).forEach(r => oldGroups.set(r.id, r.path));
+      }
+      const before = oursOf(db, o).views.filter(id => !keepViews.has(id)).flatMap(id => rows(db, 'select v.Name page, c.Type t, c.PosX x, c.PosY y, c.Width w, c.Height h, c.DisplayName n ' +
         'from Controls c join Views v on v.ViewId = c.ViewId where c.ViewId = ? and c.JoinedId = 0', [id]));
       const removed = cleanup(db, o);
       const stale = findStale(db, o);
@@ -2470,7 +2494,13 @@ else if (typeof exports === 'object'){
       // 自訂分頁跟內建四頁同名：頁面 key 會撞（位移、貼上套到錯的頁），直接擋
       const builtIn = extra.find(p => PAGES.some(k => k.toLowerCase() === p.toLowerCase()));
       if (builtIn) throw new Error('Custom EQ page "' + builtIn + '" has the same name as a built-in page (' + PAGES.join(', ') + '). Rename the page.');
-      const pages = PAGES.concat(extra).map((p, i) => ({ key: p, viewId: base + 1 + i, name: customName(o, p) || pageName(o, p), def: pageName(o, p), custom: i >= PAGES.length }));
+      // 最後接空白頁。key 跟別頁撞（不分大小寫）就擋：位移、貼上都是照 key 記的
+      const blank = [...new Set((o.blankPages || []).map(b => String(b == null ? '' : b).replace(/[\u0000-\u001f|]/g, '').trim().slice(0, 60)).filter(Boolean))];
+      const dupKey = blank.find((b, i) => PAGES.concat(extra, blank.slice(0, i)).some(k => k.toLowerCase() === b.toLowerCase()));
+      if (dupKey) throw new Error('Two pages are both named "' + dupKey + '". Rename one of them.');
+      const nEq = PAGES.length + extra.length;
+      const pages = PAGES.concat(extra, blank).map((p, i) => ({ key: p, viewId: base + 1 + i, name: customName(o, p) || pageName(o, p), def: pageName(o, p),
+        custom: i >= PAGES.length && i < nEq, blank: i >= nEq }));
       const twin = pages.find((p, i) => pages.findIndex(q => q.name.toLowerCase() === p.name.toLowerCase()) !== i);
       if (twin) throw new Error('Two pages are both named "' + twin.name + '". Rename one of them.');
       const nameClash = [...new Set(otherViews.filter(n => pages.some(p => p.name === n)))];
@@ -2492,7 +2522,7 @@ else if (typeof exports === 'object'){
         mr => { const r = inputControls(db, cols, mr); return { controls: head(pages[1]).concat(r.controls), right: r.right }; },
         mr => { const r = meterControls(db, cols, chanMap, mr, ids, o); return { controls: head(pages[2]).concat(r.controls), right: r.right }; },
         mr => { const r = eqControls(cols, mr, ids.customEq.filter(c => !c.page)); return { controls: head(pages[3]).concat(r.controls), right: r.right }; },
-      ].concat(pages.slice(PAGES.length).map(p => () => {
+      ].concat(pages.slice(PAGES.length).map(p => p.blank ? () => ({ controls: head(p), right: 0 }) : () => {
         const r = customPageControls(ids.customEq.filter(c => c.page === p.key));
         return { controls: head(p).concat(r.controls), right: r.right };
       }));
@@ -2548,6 +2578,14 @@ else if (typeof exports === 'object'){
           paste: paste.map(ps => ({ src: ps.src, key: ps.key, x: Math.round(+ps.x || 0), y: Math.round(+ps.y || 0) })), lock: m.__lock || null }));
       });
 
+      // 空白頁：我們放的元件全部做記號，沒記號的就是在 R1 裡自己加的；上次自己加的接回來
+      pages.filter(p => p.blank).forEach(p => {
+        const logo = p.controls.find(c => c.blk === 'logo');
+        if (logo) logo.UniqueName = BLANK_TAG + p.viewId + '|' + encodeURIComponent(p.key);
+        p.controls.forEach((c, n) => { if (!c.UniqueName) c.UniqueName = GEN_TAG + p.viewId + '|' + n; });
+        p.kept = keepOld.get(p.key) || [];
+      });
+
       // Main 頁的圖片（網頁上拖拉擺好的位置和大小，座標是 Main 頁本身的座標）
       const images = (o.images || []).filter(im => im && im.data && im.data.length);
       if (!one(db, "select name from sqlite_master where name = 'Pictures'"))
@@ -2569,7 +2607,7 @@ else if (typeof exports === 'object'){
         // 頁面選項（OUTPUT 放不放 Routing）記在 MAIN 頁 Logo 的 UniqueName，丟回來讀得回去
         const mainLogo = pages[0].controls.find(c => c.blk === 'logo');
         if (mainLogo) mainLogo.UniqueName = OPT_TAG + JSON.stringify({ outputRouting: o.outputRouting !== false, v: pages[0].viewId, skip: o.skip || [], p: o.prefix,
-          names: Object.fromEntries(pages.filter(p => p.name !== p.def).map(p => [p.key, p.name])) });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
+          names: Object.fromEntries(pages.filter(p => p.name !== p.def).map(p => [p.key, p.name])), blank });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
       }
       images.forEach((im, i) => {
         // R1 的 PictureData 是 Qt 的 QImage 序列化：4 bytes 大端 1（有圖）＋ PNG 檔（R1 自己的 templates.r2t 也是這樣存）
@@ -2591,10 +2629,13 @@ else if (typeof exports === 'object'){
       const cols_ = COLS.filter(k => have.has(k));
       const st = db.prepare('insert into Controls (' + cols_.join(', ') + ') values (' + cols_.map(() => '?').join(', ') + ')');
       let total = 0;
+      const newRoot = oldGroups.size ? one(db, 'select GroupId id from Groups where ParentId = 1 and Type = 0 and Name = ?', [o.rootName]) : null;
+      const newGroups = new Map(newRoot ? groupPaths(newRoot.id).map(r => [r.path, r.id]) : []);
       pages.forEach((p, i) => {
-        const right = Math.max(p.right, ...p.controls.map(c => c.PosX + c.Width));
+        const all = p.controls.concat(p.kept || []);
+        const right = Math.max(p.right, ...all.map(c => c.PosX + c.Width));
         p.width = Math.min(right + 20, Math.max(right + 4, Math.floor(viewW * 100 / p.zoom)));
-        p.height = Math.max(...p.controls.map(c => c.PosY + c.Height)) + 30;
+        p.height = Math.max(...all.map(c => c.PosY + c.Height)) + 30;
         db.run('insert into Views (ViewId, Type, Name, Icon, Flags, HomeViewIndex, NaviBarIndex, HRes, VRes, ZoomLevel, ' +
           'ScalingFactor, ScalingPosX, ScalingPosY, ReferenceVenueObjectId) values (?, 1000, ?, ?, 6, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)',
           [p.viewId, p.name, new Uint8Array(4), (v.h == null ? -1 : v.h) + 1 + i, (v.n == null ? -1 : v.n) + 1 + i, p.width, p.height, p.zoom]);
@@ -2605,7 +2646,15 @@ else if (typeof exports === 'object'){
           const r = Object.assign({}, BASE, c, { ViewId: p.viewId, JoinedId: blockJ.get(c.blk) || 0 });
           st.run(cols_.map(k => r[k]));
         }
-        total += p.controls.length;
+        // 在 R1 裡自己加的：原樣放回（同一組的還是同一組；接到我們群組的照群組路徑換成新的 ID）
+        const keptJ = new Map();
+        for (const k of p.kept || []) {
+          if (k.JoinedId && !keptJ.has(k.JoinedId)) keptJ.set(k.JoinedId, ++jid);
+          const r = Object.assign({}, BASE, k, { ViewId: p.viewId, JoinedId: keptJ.get(k.JoinedId) || 0 });
+          if (r.TargetType === 0 && oldGroups.has(r.TargetId)) r.TargetId = newGroups.get(oldGroups.get(r.TargetId)) || 0;
+          st.run(cols_.map(c => r[c]));
+        }
+        total += all.length;
       });
       // R1 AutoCreate 的分頁（Overview、各系統、各系統 EQ）頂端放一排跳回我們各頁的按鈕，跟 AutoR1 原版一樣。
       // 先清掉上次放的（SYSNAV_TAG）和已經失效的跳頁鈕（AutoR1 原版的 Auto Main／Meters／EQ，頁被刪掉後 TargetId 變 0，
@@ -2658,8 +2707,9 @@ else if (typeof exports === 'object'){
         customEq: ids.customEq.map(c => ({ name: c.name, eq: c.eq, count: c.count, page: c.page, id: c.id, slot: c.slot ? { c: c.slot.c, r: c.slot.r } : null, ap: !!c.ap })),
         systems: systems.map(s => s.name), columns: cols.map(c => c.partName),
         channelRows: ids.channelRows, controls: total, missing: cols.missing || [], renamed: cols.renamed || [],
-        pages: pages.map(p => ({ name: p.name, controls: p.controls.length, width: p.width, height: p.height, zoom: p.zoom, fits: p.fits })),
-        layouts: pages.map(p => ({ name: p.name, def: p.def, key: p.key, custom: p.custom, zoom: p.zoom, controls: p.controls, width: p.width, height: p.height })),
+        pages: pages.map(p => ({ name: p.name, controls: p.controls.length + (p.kept || []).length, width: p.width, height: p.height, zoom: p.zoom, fits: p.fits })),
+        layouts: pages.map(p => ({ name: p.name, def: p.def, key: p.key, custom: p.custom, blank: p.blank, kept: (p.kept || []).length, zoom: p.zoom,
+          controls: p.controls.concat((p.kept || []).map(k => Object.assign({}, k, { kept: true }))), width: p.width, height: p.height })),
         layout: { controls: pages[0].controls, width: pages[0].width, height: pages[0].height },
       };
     } catch (e) {
@@ -2765,7 +2815,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -2872,6 +2922,7 @@ else if (typeof exports === 'object'){
     // Custom EQ 匯入、清除、新分頁（不在畫面上的對話框也走這裡）
     [/^⚠ (\d+) channels in the file were not found in this project$/, (m, k) => '⚠ 檔案中有 ' + k + ' 個聲道在這個專案找不到'],
     [/^⚠ Cannot read this file: (.*)$/s, (m, e) => '⚠ 無法讀取這個檔案：' + e],
+    [/^Delete the page "(.+)" and everything on it\? \(Undo brings it back\)$/s, (m, p) => '要刪除「' + p + '」這一頁和上面所有東西嗎？（可以用復原找回）'],
     [/^Remove all (\d+) custom EQs\? \(Undo brings them back\)$/, (m, k) => '要移除全部 ' + k + ' 組 Custom EQ 嗎？（可以用復原找回）'],
     [/^Name of the new page \(its EQs are stacked top to bottom, in this list order\):$/, () => '新分頁的名稱（EQ 依清單順序由上往下排）：'],
     [/^Name of the new page for these zones \(EQs stacked top to bottom\):$/, () => '這些分區的新分頁名稱（EQ 由上往下排）：'],
@@ -3100,27 +3151,33 @@ else if (typeof exports === 'object'){
   $('manualBtn').onclick = () => window.open(manualUrl(I18N.lang), '_blank');
   if (window.MANUAL_URL) document.querySelector('.manlink a').href = manualUrl('en');
   // 中文／English：預設英文，每次打開都是英文（Chris 2026-11-02）
-  // ---------- 更新紀錄（Chris 2026-12-06）：每次發佈都在最上面加一筆——時間、改的地方、改了什麼（中英各一份） ----------
-  // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈時間（台北），w＝改的地方
+  // ---------- 更新紀錄（Chris 2026-12-06）：每次發佈都在最上面加一筆——日期、改的地方、改了什麼（中英各一份） ----------
+  // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
-    { t: '2026-12-06 14:45', w: ['Header', '右上角'], en: ['Added this update log.'], zh: ['新增這個更新紀錄。'] },
-    { t: '2026-12-06 14:21', w: ['Pages', 'Pages 分頁'],
+    { t: '2026-12-06', w: ['Pages', 'Pages 分頁'],
+      en: ['New "+ Blank page" button: add your own empty pages after the built-in ones. Each has the page buttons, logo and title; rename it with the "Page name" box.',
+        'Fill a blank page by pasting blocks from other pages (⌘C / ⌘V), or add your own controls in R1. Controls you add to a blank page in R1 are kept when you drop the file back.'],
+      zh: ['新的「＋ 空白頁」按鈕：可以在內建的頁面後面加自己的空白分頁。每頁有跳頁按鈕、Logo 和標題，名字用「頁面名稱」輸入框改。',
+        '空白頁的內容：從別頁複製區塊貼過來（⌘C／⌘V），或到 R1 裡自己放元件。在 R1 裡放到空白頁上的元件，檔案丟回來重新產生時會保留。'] },
+    { t: '2026-12-06', w: ['Header', '右上角'], en: ['The update log now shows one group per day.'], zh: ['更新紀錄改成以「天」為單位顯示。'] },
+    { t: '2026-12-06', w: ['Header', '右上角'], en: ['Added this update log.'], zh: ['新增這個更新紀錄。'] },
+    { t: '2026-12-06', w: ['Pages', 'Pages 分頁'],
       en: ['Every page can be renamed on its own with the new "Page name" box. The prefix name stays the default.', 'Renaming a Custom EQ page also renames it on the Custom EQ tab.'],
       zh: ['每一頁可以單獨改名（新的「頁面名稱」輸入框），預設仍然冠字首。', 'Custom EQ 另開的分頁改名時，Custom EQ 分頁裡的頁名一起改。'] },
-    { t: '2026-12-05 02:29', w: ['Re-dropped files', '丟回產出檔'],
+    { t: '2026-12-05', w: ['Re-dropped files', '丟回產出檔'],
       en: ['A system with only D12/D6-type amps that was left out of the EQ and Mute groups no longer loses its column.'],
       zh: ['只用 D12／D6 這類後級、又被排除出 EQ 和 Mute 群組的系統，丟回來不會再少一欄。'] },
-    { t: '2026-12-05 01:59', w: ['Check', 'Check 分頁'],
+    { t: '2026-12-05', w: ['Check', 'Check 分頁'],
       en: ['Fewer false warnings: group names now match despite extra spaces, different case, folders, or a rename in ArrayCalc after AutoCreate.', 'Files made with the original AutoR1 no longer warn about controls this tool did not make.'],
       zh: ['減少誤判的警告：群組名稱多空白、大小寫不同、收在資料夾裡、AutoCreate 後在 ArrayCalc 改名，都對得起來。', '原版 AutoR1 做過的檔，不再提示「不是這個工具放的元件」。'] },
-    { t: '2026-12-05 01:17', w: ['Check', 'Check 分頁'],
+    { t: '2026-12-05', w: ['Check', 'Check 分頁'],
       en: ['Fixed a false "R1 groups are older than ArrayCalc" warning when a source group name has a trailing space.'],
       zh: ['修正 Source Group 名稱後面多一個空白時，誤跳「R1 群組比 ArrayCalc 舊」的警告。'] },
-    { t: '2026-12-04 01:06', w: ['Menu', '⋯ 選單'],
+    { t: '2026-12-04', w: ['Menu', '⋯ 選單'],
       en: ['The offline single-file version can be downloaded from the ⋯ menu (access code needed).'],
       zh: ['離線單檔版可以從 ⋯ 選單下載（需要授權碼）。'] },
-    { t: '2026-12-04 00:19', w: ['Online version', '線上版'], en: ['My Auto R1 is online at myautor1.acoustix.com.tw.'], zh: ['My Auto R1 線上版上線：myautor1.acoustix.com.tw。'] },
+    { t: '2026-12-04', w: ['Online version', '線上版'], en: ['My Auto R1 is online at myautor1.acoustix.com.tw.'], zh: ['My Auto R1 線上版上線：myautor1.acoustix.com.tw。'] },
     { t: '2026-11-28', w: ['V1.3'],
       en: ['Custom EQ pages: select several EQ windows (click, ⇧/⌘ click, box-select) and move them together.',
         'Output page: FF columns are grouped by amp platform, so the routing buttons always match.',
@@ -3162,8 +3219,11 @@ else if (typeof exports === 'object'){
     $('logBtn').onclick = () => {
       const zh = I18N.lang === 'zh';
       $('logVer').textContent = 'V' + APP_VERSION;
-      $('logList').innerHTML = CHANGELOG.map(e => '<div class="ent"><span class="when">' + esc(e.t) + '</span><span class="where">' + esc(e.w[zh && e.w[1] ? 1 : 0]) + '</span><ul>' +
-        (zh ? e.zh : e.en).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>').join('');
+      const days = [];
+      CHANGELOG.forEach(e => { const d = e.t.slice(0, 10), last = days[days.length - 1]; if (last && last.d === d) last.list.push(e); else days.push({ d, list: [e] }); });
+      $('logList').innerHTML = days.map(day => '<div class="ent"><div class="when">' + esc(day.d) + '</div>' + day.list.map(e =>
+        '<div class="item"><span class="where">' + esc(e.w[zh && e.w[1] ? 1 : 0]) + '</span><ul>' +
+        (zh ? e.zh : e.en).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>').join('') + '</div>').join('');
       dlg.classList.remove('hidden');
     };
     $('logClose').onclick = close;
@@ -3375,7 +3435,7 @@ else if (typeof exports === 'object'){
     const lab = keys => [...keys].map(k => label.get(k)).filter(Boolean);
     return { kind: 'MyAutoR1 preset', v: 1, app: APP_VERSION, saved: new Date().toISOString().slice(0, 10), from: srcName,
       prefix: $('prefix').value, skip: [...document.querySelectorAll('[data-sys]')].filter(c => !c.checked).map(c => c.dataset.sys),
-      pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames) },
+      pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice() },
       exclude: Object.fromEntries(Object.entries(exclude).map(([f, ks]) => [f, lab(ks)])),
       customEq: ceqs.map(c => ({ name: c.name, eq: c.eq, page: c.page || '', slot: c.slot || null, keys: lab(c.keys) })),
       images: images.map(im => ({ name: im.name, data: b64(im.data), x: im.x, y: im.y, w: im.w, h: im.h })),
@@ -4002,7 +4062,7 @@ else if (typeof exports === 'object'){
       }),
       images: images.map(im => ({ name: im.name, data: im.data, x: im.x, y: im.y, w: im.w, h: im.h })),
       moves, removeStale: [...staleRoots].filter(x => !keepStale.has(x)),
-      outputRouting: $('optOutRouting').checked, pageNames: Object.assign({}, pageNames),
+      outputRouting: $('optOutRouting').checked, pageNames: Object.assign({}, pageNames), blankPages: blankPages.slice(),
     };
   }
 
@@ -4056,9 +4116,11 @@ else if (typeof exports === 'object'){
   };
   // 頁面選項：OUTPUT 放不放 Routing（沒給就照預設：開）。INPUT 一律拆 L／R，不給選
   // 單獨改過名的頁（頁面 key → 名字）跟著頁面選項走：丟回舊檔、套用別的檔、預設檔、復原都讀得回來
-  let pageNames = {};
+  // 自己加的空白頁（頁面 key 的清單，Chris 2026-12-06）：key 固定是「Page N」，顯示的名字照一般頁面改名（pageNames）
+  let pageNames = {}, blankPages = [], gotoPage = null;
   function setPageOpts(po) {
     $('optOutRouting').checked = !po || po.outputRouting !== false;
+    blankPages = po && Array.isArray(po.blank) ? [...new Set(po.blank.filter(b => typeof b === 'string' && b.trim()))] : [];
     pageNames = {};
     if (po && po.names && typeof po.names === 'object') Object.entries(po.names).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) pageNames[k] = v.trim().slice(0, 60); });
   }
@@ -4085,6 +4147,24 @@ else if (typeof exports === 'object'){
       return;
     }
     if (v && v !== lay.def) pageNames[lay.key] = v; else delete pageNames[lay.key];
+    autoRegen();
+  };
+  $('pageAdd').onclick = () => {
+    if (!layouts) return;
+    const used = new Set(['main', 'input', 'output', 'eq'].concat(blankPages, ceqs.map(c => c.page || '')).map(x => x.toLowerCase()));
+    let n = 1;
+    while (used.has('page ' + n)) n++;
+    blankPages.push('Page ' + n);
+    gotoPage = 'Page ' + n;
+    autoRegen();
+  };
+  $('pageDel').onclick = () => {
+    const lay = layouts && layouts[current];
+    if (!lay || !lay.blank) return;
+    const m = moves[lay.key] || {};
+    if ((lay.kept || (m.__paste || []).length) && !confirm(I18N.T('Delete the page "' + lay.name + '" and everything on it? (Undo brings it back)'))) return;
+    blankPages = blankPages.filter(b => b !== lay.key);
+    delete moves[lay.key]; delete pageNames[lay.key];
     autoRegen();
   };
   $('pageNameReset').onclick = () => { const lay = layouts && layouts[current]; if (lay) { delete pageNames[lay.key]; autoRegen(); } };
@@ -4128,7 +4208,7 @@ else if (typeof exports === 'object'){
   let hist = [], future = [], histNow = null, savedState = null, imgSeq = 0;
   const imgById = new Map();
   function stateNow() {
-    return JSON.stringify({ prefix: $('prefix').value, pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames) },
+    return JSON.stringify({ prefix: $('prefix').value, pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice() },
       skip: [...document.querySelectorAll('[data-sys]')].filter(c => !c.checked).map(c => c.dataset.sys),
       exclude: Object.fromEntries(Object.entries(exclude).map(([k, v]) => [k, [...v]])),
       dev: [...devEdits], as: [...asEdits],
@@ -4419,6 +4499,7 @@ else if (typeof exports === 'object'){
   function renderTabs() {
     const box = $('pageTabs');
     box.innerHTML = '';
+    if (gotoPage) { const g = layouts.findIndex(l => l.key === gotoPage); if (g >= 0) current = g; gotoPage = null; }
     if (current >= layouts.length) current = 0;
     layouts.forEach((lay, i) => {
       const b = document.createElement('button');
@@ -4432,6 +4513,7 @@ else if (typeof exports === 'object'){
     if (document.activeElement !== $('pageNameIn')) $('pageNameIn').value = cur.name;
     $('pageNameIn').placeholder = cur.def || '';
     $('pageNameReset').classList.toggle('hidden', !pageNames[cur.key]);
+    $('pageDel').classList.toggle('hidden', !cur.blank);
     draw();
   }
 
