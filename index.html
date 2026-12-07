@@ -920,10 +920,16 @@ else if (typeof exports === 'object'){
         // 拖過的區塊：我們的頁面上 UniqueName 記著的位移
         const moves = {};
         const ourViews = rows(db, 'select distinct TargetId id from Controls where ViewId = ? and Type = 4 and ActionType = 2 and TargetType = 5 and PosY = 10', [view.ViewId]).map(r => r.id).concat([view.ViewId]);
-        for (const r of rows(db, "select UniqueName u from Controls where UniqueName like 'MyAutoR1|move|%' and ViewId in (" + ourViews.map(Number).join(',') + ')')) {
-          const [, , page, key, dx, dy, z, sw, sh] = r.u.split('|');
+        // 位移後面還記著區塊左上角的絕對位置（x、y，2026-12-07）：換站／套 preset 到系統不一樣的檔，照位置放才不會跑位。
+        // 舊檔的記號沒有 x、y：用那個區塊（同一個 JoinedId）現在在檔案裡的左上角
+        for (const r of rows(db, "select UniqueName u, ViewId v, JoinedId j from Controls where UniqueName like 'MyAutoR1|move|%' and ViewId in (" + ourViews.map(Number).join(',') + ')')) {
+          const [, , page0, key0, dx, dy, z, sw, sh, x, y, auto] = r.u.split('|');
+          // 新記號（有 x、y）的頁名和 key 把「|」寫成 %7C；舊記號照原樣讀
+          const isNew = x !== undefined && y !== undefined, page = isNew ? tagDec(page0) : page0, key = isNew ? tagDec(key0) : key0;
           if (!moves[page]) moves[page] = {};
-          moves[page][key] = { dx: +dx || 0, dy: +dy || 0 };
+          const mv = moves[page][key] = { dx: +dx || 0, dy: +dy || 0 };
+          if (isNew) { mv.x = +x || 0; mv.y = +y || 0; if (+auto) mv.a = 1; }
+          else if (r.j) { const b = one(db, 'select min(PosX) x, min(PosY) y from Controls where ViewId = ? and JoinedId = ?', [r.v, r.j]); if (b && b.x != null) { mv.x = b.x; mv.y = b.y; } }
           if (+z) moves[page].__lock = { zoom: +z, sw: +sw, sh: +sh };
         }
         // 刪掉的區塊、從別頁貼過來的區塊：記在那一頁自己的導覽按鈕上
@@ -2272,21 +2278,58 @@ else if (typeof exports === 'object'){
     }
     return keys;
   }
+  // 位移有兩種寫法：{ dx, dy }＝離自動排版原位多遠（網頁剛拖完）；{ x, y }＝區塊左上角要在哪（有就以它為準）。
+  // 排完把兩個都寫回 moves：同一個檔兩者一致；換站／套 preset 到系統不一樣的檔時原位變了，照 x、y 放才不會整頁跑位
+  // （2026-12-07 回報：杭州存的 preset 套到福州，少一個系統、FF 換後級，Input 頁全部疊在一起）。
+  // moves[頁].__refit（換站、套 preset 時網頁設的，用完就拿掉）：別的檔帶來的位置，區塊在這個檔變高會壓到下面那塊，往下推開
+  // 排過的頁（有 __lock）每一塊都記位置：沒拖過的也記（mv.a = 1，自動記的；對不上時不提醒），換站時整頁照原樣；
+  // 還沒有位置的區塊（新勾的系統、舊檔沒記到的）排在自動排版的原位，壓到已經有位置的就往下讓。
+  // 記號裡頁名和區塊 key 的「|」寫成 %7C（系統名稱可能有這個字）
+  const ROW_GAP = 58;
+  const tagEnc = t => String(t).replace(/%/g, '%25').replace(/\|/g, '%7C');
+  const tagDec = t => { try { return decodeURIComponent(t); } catch (e) { return t; } };
   function applyMoves(pageKey, controls, moves) {
     const bk0 = blockKeys(controls), m = (moves || {})[pageKey] || {};
     const blks = new Set(controls.map(c => c.blk));
     const bk = { get: blk => { const p = String(blk).replace(/_\d+$/, ''); return bk0.get(p !== blk && blks.has(p) ? p : blk); } };
-    const lock = m.__lock ? '|' + (+m.__lock.zoom || 0) + '|' + (+m.__lock.sw || 0) + '|' + (+m.__lock.sh || 0) : '';
-    const tagged = new Set();
+    const lock = m.__lock ? '|' + (+m.__lock.zoom || 0) + '|' + (+m.__lock.sw || 0) + '|' + (+m.__lock.sh || 0) : '|0|0|0';
+    const by = new Map();
     for (const c of controls) {
       const k = bk.get(c.blk);
       if (!k) continue;
       c.bk = k;
-      const mv = k === '__lock' ? null : m[k];
-      if (!mv || (!mv.dx && !mv.dy)) continue;
-      c.PosX = Math.max(0, c.PosX + (+mv.dx || 0)); c.PosY = Math.max(0, c.PosY + (+mv.dy || 0));
-      // 位移記在這個區塊第一個元件的 UniqueName（R1 存檔會保留這一欄），丟回來讀得回去
-      if (!tagged.has(k)) { tagged.add(k); c.UniqueName = MOVE_TAG + pageKey + '|' + k + '|' + (+mv.dx || 0) + '|' + (+mv.dy || 0) + lock; }
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(c);
+    }
+    const boxOf = cs => { const x = Math.min(...cs.map(c => c.PosX)), y = Math.min(...cs.map(c => c.PosY));
+      return { x, y, x2: Math.max(...cs.map(c => c.PosX + c.Width)), y2: Math.max(...cs.map(c => c.PosY + Math.max(c.Height, 1))) }; };
+    const shift = (cs, dx, dy) => cs.forEach(c => { c.PosX = Math.max(0, c.PosX + dx); c.PosY = Math.max(0, c.PosY + dy); });
+    const moved = [], free = [];
+    for (const [k, cs] of by) {
+      const mv = k[0] === '_' ? null : m[k];
+      const b0 = boxOf(cs);
+      if (!mv || typeof mv !== 'object') { if (m.__lock && k[0] !== '_') free.push({ k, cs, b0, mv: { a: 1 }, abs: false, isNew: true }); continue; }
+      const abs = mv.x != null && mv.y != null;
+      const dx = abs ? (+mv.x || 0) - b0.x : +mv.dx || 0, dy = abs ? (+mv.y || 0) - b0.y : +mv.dy || 0;
+      if (dx || dy) shift(cs, dx, dy);
+      moved.push({ k, cs, mv, b0, abs });
+    }
+    const placed = [], byPos = list => list.map(o => Object.assign(o, { b: boxOf(o.cs) })).sort((p, q) => p.b.y - q.b.y || p.b.x - q.b.x);
+    const settle = (o, push) => {
+      for (let n = 0; push && n < 50; n++) {
+        const b = boxOf(o.cs), hit = placed.find(p => b.x < p.x2 && b.x2 > p.x && b.y < p.y2 && b.y2 > p.y);
+        if (!hit) break;
+        shift(o.cs, 0, hit.y2 + ROW_GAP - b.y);
+      }
+      placed.push(boxOf(o.cs));
+    };
+    byPos(moved).forEach(o => settle(o, m.__refit && o.abs));
+    byPos(free).forEach(o => { settle(o, true); m[o.k] = o.mv; moved.push(o); });
+    for (const o of moved) {
+      const b = boxOf(o.cs);
+      Object.assign(o.mv, { dx: b.x - o.b0.x, dy: b.y - o.b0.y, x: b.x, y: b.y });
+      // 記在這個區塊第一個元件的 UniqueName（R1 存檔會保留這一欄），丟回來讀得回去
+      if (m.__lock || o.mv.dx || o.mv.dy) o.cs[0].UniqueName = MOVE_TAG + tagEnc(pageKey) + '|' + tagEnc(o.k) + '|' + o.mv.dx + '|' + o.mv.dy + lock + '|' + b.x + '|' + b.y + '|' + (o.mv.a ? 1 : 0);
     }
     return controls;
   }
@@ -2578,6 +2621,7 @@ else if (typeof exports === 'object'){
           Object.assign(p, { controls: r.controls, right: r.right, zoom: z, fits: h <= vh * 100 / z });
           if (p.fits) break;
         }
+        if (o.moves && o.moves[p.key]) delete o.moves[p.key].__refit;
       });
 
       // 複製貼上／刪除（網頁預覽選好區塊 ⌘C ⌘V、Delete）：
@@ -2592,7 +2636,7 @@ else if (typeof exports === 'object'){
         const has = new Set((cs || []).map(c => c.bk).filter(Boolean));
         const keys = Object.keys(m || {}).filter(k => k[0] !== '_');
         if (!cs) { if (keys.length || (m.__del || []).length || (m.__paste || []).length) orphans.push({ page, kind: 'page' }); continue; }
-        keys.filter(k => !has.has(k)).forEach(key => orphans.push({ page, kind: 'move', key }));
+        keys.filter(k => !has.has(k) && !(m[k] && m[k].a)).forEach(key => orphans.push({ page, kind: 'move', key }));
         (m.__del || []).filter(k => !has.has(k)).forEach(key => orphans.push({ page, kind: 'delete', key }));
         (m.__paste || []).forEach(ps => {
           if (!ps || !byPage.has(ps.src) || !byPage.get(ps.src).some(c => c.bk === ps.key)) orphans.push({ page, kind: 'paste', key: ps && ps.key, src: ps && ps.src });
@@ -2882,6 +2926,8 @@ else if (typeof exports === 'object'){
     [/^File from R1 (.+) · My Auto R1 V(.+)$/, (m, a, b) => '檔案來自 R1 ' + a + ' · My Auto R1 V' + b],
     [/^Compared with (.+) — (\d+) difference\(s\)$/s, (m, f, n) => '跟 ' + f + ' 比較 —— ' + n + ' 處不同'],
     [/^Compared with (.+) — same systems, speakers and amps$/s, (m, f) => '跟 ' + f + ' 比較 —— 系統、喇叭、後級都一樣'],
+    [/^This preset was saved with an older version\. If the page layout looks wrong here, open the project it was made from and save or export the preset again\.$/,
+      () => '這個 preset 是舊版存的。這裡的頁面排版如果不對，請開原本那個專案，重新儲存或匯出一次 preset。'],
     [/^Applied the house preset \((.*)\): prefix, left-out systems, group members, custom EQ, images and page layout\.$/s,
       (m, f) => '已套用公司預設（' + f + '）：字首、略過的系統、群組成員、Custom EQ、圖片和頁面排版。'],
     [/^Applied the (.+): prefix, left-out systems, group members, custom EQ, images and page layout\.$/s,
@@ -3208,6 +3254,9 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-07', w: ['House preset', '公司預設', 'Next station', '換站'],
+      en: ['Fixed: a page layout applied to a project with different systems no longer ends up with blocks on top of each other. Presets saved or exported before today need to be saved again from their original project.'],
+      zh: ['修正：排版套到系統不一樣的專案時，區塊不會再疊在一起。今天以前儲存或匯出的 preset 要開原本的專案重存一次。'] },
     { t: '2026-12-07', w: ['V1.4'], en: ['Version number is now 1.4. It covers everything listed below since V1.3.'], zh: ['版本號升為 1.4，包含下面 V1.3 之後的所有更新。'] },
     { t: '2026-12-07', w: ['ArrayProcessing'],
       en: ['MAIN page: slot buttons show the names you gave the slots in ArrayCalc.', 'Check warns when arrays in the same slot were calculated with different temperature / humidity.'],
@@ -3480,7 +3529,7 @@ else if (typeof exports === 'object'){
       // 圖片、頁面排版
       images.splice(0).forEach(im => URL.revokeObjectURL(im.url));
       for (const im of P.images) await addImageData(im.name, im.data, im);
-      moves = JSON.parse(JSON.stringify(P.moves || {}));
+      moves = JSON.parse(JSON.stringify(P.moves || {})); refitMoves();
       // 上一站空白頁上在 R1 裡自己加的元件帶不過來（它們接的群組、後級在這個檔是另一套 ID）
       rep.kept = Object.entries(P.blankKept || {}).filter(([k]) => ((P.pageOpts || {}).blank || []).includes(k)).reduce((n, [, v]) => n + v, 0);
     }
@@ -3570,6 +3619,8 @@ else if (typeof exports === 'object'){
     ['presetSave', 'presetExport', 'reportBtn'].forEach(id => $(id).classList.toggle('hidden', !on));
   }
   let presetRep = null;
+  // 別的檔帶來的排版（換站、套 preset）：區塊照記著的位置放，這個檔裡變高而壓到別塊的往下推開（core applyMoves 用完就拿掉這個記號）
+  function refitMoves() { Object.values(moves).forEach(m => { if (m && typeof m === 'object') m.__refit = 1; }); }
   async function applyPreset(P, from) {
     if (!P || P.kind !== 'MyAutoR1 preset') { alert(I18N.T('Not a My Auto R1 preset file.')); return; }
     const cKey = labelIndex(analysis.systems, c => c.key);
@@ -3583,8 +3634,10 @@ else if (typeof exports === 'object'){
     ceqActive = 0; ceqLast = null;
     images.splice(0).forEach(im => URL.revokeObjectURL(im.url));
     for (const im of P.images || []) await addImageData(im.name, unb64(im.data), im);
-    moves = JSON.parse(JSON.stringify(P.moves || {}));
-    presetRep = { from, missing: [...miss] };
+    moves = JSON.parse(JSON.stringify(P.moves || {})); refitMoves();
+    // 2026-12-07 以前存的 preset 只記位移、沒記位置：套到系統不一樣的專案排版會跑掉，Check 提醒重存
+    const oldLayout = Object.values(P.moves || {}).some(m => m && Object.entries(m).some(([k, v]) => k[0] !== '_' && v && v.x == null));
+    presetRep = { from, missing: [...miss], oldLayout };
     renderCustom(); renderImgList();
     run();
     showTab('check');
@@ -4470,6 +4523,7 @@ else if (typeof exports === 'object'){
     if (apZ.length) items.push({ lvl: 'info', go: 'groups', text: 'No Level on ' + apZ.join(', ') + ' — they split an ArrayProcessing array, so only Mute and EQ (as d&b advises).' });
     if (presetRep) {
       items.push({ lvl: 'info', text: 'Applied the ' + presetRep.from + ': prefix, left-out systems, group members, custom EQ, images and page layout.' });
+      if (presetRep.oldLayout) items.push({ lvl: 'info', go: 'pages', text: 'This preset was saved with an older version. If the page layout looks wrong here, open the project it was made from and save or export the preset again.' });
       if (presetRep.missing.length) items.push({ lvl: 'warn', go: 'groups', text: presetRep.missing.length + ' speaker(s) in the preset are not in this project: ' +
         presetRep.missing.slice(0, 8).map(l => l.replace('|', ' › ')).join(', ') + (presetRep.missing.length > 8 ? '…' : '') + '.' });
     }
