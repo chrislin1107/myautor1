@@ -2781,6 +2781,8 @@ else if (typeof exports === 'object'){
         const right = Math.max(p.right, ...all.map(c => c.PosX + c.Width));
         p.width = Math.min(right + 20, Math.max(right + 4, Math.floor(viewW * 100 / p.zoom)));
         p.height = Math.max(...all.map(c => c.PosY + c.Height)) + 30;
+        // 空白頁至少是一整個畫面那麼大，不會因為沒放東西就只剩標題那一條（Chris 2026-12-09）
+        if (p.blank) { p.width = Math.max(right + 4, Math.floor(viewW * 100 / p.zoom)); p.height = Math.max(p.height, Math.floor(viewH * 100 / p.zoom)); }
         db.run('insert into Views (ViewId, Type, Name, Icon, Flags, HomeViewIndex, NaviBarIndex, HRes, VRes, ZoomLevel, ' +
           'ScalingFactor, ScalingPosX, ScalingPosY, ReferenceVenueObjectId) values (?, 1000, ?, ?, 6, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)',
           [p.viewId, p.name, new Uint8Array(4), (v.h == null ? -1 : v.h) + 1 + i, (v.n == null ? -1 : v.n) + 1 + i, p.width, p.height, p.zoom]);
@@ -3343,6 +3345,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['A blank page is now a full screen in size (at 70%), not just a title strip.'], zh: ['空白頁現在是一整個畫面大（70%），不再只有標題那一條。'] },
     { t: '2026-12-09', w: ['MAIN'], en: ['ArrayProcessing slot buttons: slots with no data are grey, so the ones in use stand out.'], zh: ['ArrayProcessing Slot 按鈕：沒有資料的 Slot 改成灰色，一眼看出哪幾格有用到。'] },
     { t: '2026-12-09', w: ['Undo', '復原'], en: ['Fixed: after applying settings from another file, one undo now takes it all back.'], zh: ['修正：套用別的檔的設定後，按一次復原就能完全退回。'] },
     { t: '2026-12-09', w: ['Manual', '使用手冊'], en: ['Added the new page options, page order and delete, and the Custom EQ box labels.'], zh: ['補上分頁的新選項、調順序與刪除、Custom EQ 格子的顯示方式。'] },
