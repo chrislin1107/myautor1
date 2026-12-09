@@ -2342,7 +2342,9 @@ else if (typeof exports === 'object'){
     }
     const boxOf = cs => { const x = Math.min(...cs.map(c => c.PosX)), y = Math.min(...cs.map(c => c.PosY));
       return { x, y, x2: Math.max(...cs.map(c => c.PosX + c.Width)), y2: Math.max(...cs.map(c => c.PosY + Math.max(c.Height, 1))) }; };
-    const shift = (cs, dx, dy) => cs.forEach(c => { c.PosX = Math.max(0, c.PosX + dx); c.PosY = Math.max(0, c.PosY + dy); });
+    // 整塊一起移，超出左邊／上面就整塊停在邊上。以前是每個元件各自卡在 0：框停住、裡面的元件繼續往左擠，區塊變形，
+    // 丟回來重新產生位置又不一樣，還會被報成「在 R1 裡自己加的元件」（2026-12-10 fuzz 抓到：Overview dx −60）
+    const shift = (cs, dx, dy) => { const b = boxOf(cs); dx = Math.max(dx, -b.x); dy = Math.max(dy, -b.y); cs.forEach(c => { c.PosX += dx; c.PosY += dy; }); };
     const moved = [], free = [];
     for (const [k, cs] of by) {
       const mv = k[0] === '_' ? null : m[k];
@@ -2945,6 +2947,8 @@ else if (typeof exports === 'object'){
     'Remove this page': '移除這一頁', 'The first four pages stay where they are.': '前四頁的位置是固定的。',
     'Custom EQ pages always come before blank pages, so these two cannot swap places.': 'Custom EQ 分頁固定排在空白頁前面，這兩頁不能互換位置。',
     'In:': '所在的組：',
+    'Remote ID: subnet 0–15, device 1–63 (for example 1.01)': 'Remote ID：subnet 0–15、device 1–63（例如 1.01）',
+    'Not an ArrayCalc / R1 project file': '不是 ArrayCalc／R1 的專案檔',
     'Drag to reorder': '拖曳排序', 'Which amp EQ this group controls': '這組控制後級的哪一組 EQ', 'Mirror L/R when ticking single boxes': '點單顆時左右對稱一起勾',
     'Duplicate': '複製', 'Remove': '移除', 'Tick the whole system': '勾選整個系統',
     'Split this system into zone EQs of n boxes each': '把這個系統每 n 顆分成一組 EQ', 'Where the zone EQs go': '分區 EQ 放在哪一頁',
@@ -3027,7 +3031,9 @@ else if (typeof exports === 'object'){
     [/^Go to (.+) →$/, (m, t) => '前往 ' + tab(t) + ' →'],
     [/^⚠ (\d+) to check$/, (m, k) => '⚠ ' + k + ' 項待確認'],
     [/^Generate failed: (.*)$/s, (m, e) => '產生失敗：' + e],
+    [/^Cannot read (.+?): Not an ArrayCalc \/ R1 project file$/s, (m, f) => '無法讀取 ' + f + '：不是 ArrayCalc／R1 的專案檔'],
     [/^Cannot read (.+?): (.*)$/s, (m, f, e) => '無法讀取 ' + f + '：' + e],
+    [/^"(.+)" is not a \.dbpr file\.$/s, (m, f) => '「' + f + '」不是 .dbpr 檔。'],
     [/^Restored the settings saved in this file by the last run(?: \(prefix “(.*)”\))?(?:: (.*))?\.$/s, (m, p, l) => '已還原這個檔案上次的設定' + (p ? '（字首「' + p + '」）' : '') + (l ? '：' + parts(l) : '') + '。'],
     [/^R1 groups are older than ArrayCalc — (.*) are not in R1 Master and were added under “Not in R1 Master”\. Re-run AutoCreate in R1 to fix this\.$/s,
       (m, l) => 'R1 群組比 ArrayCalc 舊 —— ' + l + ' 不在 R1 Master 裡，已補在「Not in R1 Master」。請回 R1 重新 AutoCreate。'],
@@ -3204,7 +3210,7 @@ else if (typeof exports === 'object'){
   const PAL = MyAutoR1.PALETTE, EQW = MyAutoR1.EQWIN;   // EQ 視窗大小（自訂分頁的格子）
   // 工具版本：V1.0 = 2026-11-03 第一個正式版（Chris 定名）；V1.1 = 2026-11-04 檢查後修正；V1.2 = 2026-11-13 蘇州回報修正；V1.3 = 2026-11-28 Custom EQ 分頁多選、FF 併欄照後級平台分開、混用後級警告；V1.4 = 2026-12-07 空白頁、每頁改名、換站勾選視窗、AP slot 名稱和溫濕度檢查（12-04 到 12-07 陸續發佈，這天才升版本號）；之後小修 1.1.x、加功能 1.2、大改 2.0。同事回報問題時看頁尾就知道是哪一版
   const APP_VERSION = '1.4';
-  const APP_BUILD = '2026-12-09';   // 發佈日期，tools/release.sh 每次發佈會換成當天（單檔版看得出是哪一天的檔）
+  const APP_BUILD = '2026-12-10';   // 發佈日期，tools/release.sh 每次發佈會換成當天（單檔版看得出是哪一天的檔）
   $('appVer').textContent = 'My Auto R1 V' + APP_VERSION + ' · ' + APP_BUILD + ' · tested with R1 ' + MyAutoR1.R1_TESTED;
   const logoImg = new Image(); logoImg.src = 'data:image/png;base64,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';
   let SQL = null, srcBytes = null, srcName = '', analysis = null, outBytes = null, layouts = null, current = 0;
@@ -3315,7 +3321,11 @@ else if (typeof exports === 'object'){
 
   async function openFiles(list) {
     const db = list.filter(x => /\.dbpr$/i.test(x.name));
-    if (!db.length) return;
+    if (!db.length) {
+      // 丟進來的不是 .dbpr：以前完全沒反應（2026-12-10 自己測到）
+      if (list.length) { const t = '"' + list[0].name + '" is not a .dbpr file.'; if (analysis) alert(I18N.T(t)); else msg($('loadMsg'), t, 'err'); }
+      return;
+    }
     if (dirty() && !confirm(I18N.T('Open another file? Changes not downloaded yet are lost.'))) return;
     const tpl = db.length > 1 ? db.find(x => /_MyAuto/i.test(x.name)) : null;
     const proj = db.find(x => x !== tpl);
@@ -3345,6 +3355,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-10', w: ['Fixes', '修正'], en: ['A block dragged past the left or top edge of a page now stops at the edge in one piece.', 'Amp and ArraySight IDs outside R1\'s range (subnet 0–15, device 1–63) are no longer accepted.', 'Dropping a file that is not a .dbpr now says so.'], zh: ['區塊拖出頁面左邊或上面時，整塊停在邊上，不再變形。', '後級和 ArraySight 的 ID 超出 R1 的範圍（subnet 0–15、device 1–63）不再收下。', '丟進來的檔不是 .dbpr 時會提示。'] },
     { t: '2026-12-09', w: ['Fixes', '修正'], en: ['Renaming a page to a name another page already has is refused right away instead of ending in an error.', 'The speaker name tip no longer appears while you drag across boxes.'], zh: ['頁面改成跟別頁一樣的名字時當場提醒，不再變成錯誤。', '拖曳勾選喇叭格子時不再跳出名稱提示。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['Fixed: stepping R1 zoom up or down on an automatic page now starts from the zoom shown, not from 50%.'], zh: ['修正：自動縮放的頁按 R1 zoom 的加減，從目前顯示的數字起算，不再從 50% 開始。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['A blank page is now a full screen in size (at 70%), not just a title strip.'], zh: ['空白頁現在是一整個畫面大（70%），不再只有標題那一條。'] },
@@ -3482,8 +3493,10 @@ else if (typeof exports === 'object'){
       const db = new SQL.Database(bytes);
       try { a = MyAutoR1.analyze(db); } finally { db.close(); }
     } catch (e) {
-      msg($('loadMsg'), 'Cannot read ' + file.name + ': ' + e.message, 'err');
-      if (analysis) alert(I18N.T('Cannot read ' + file.name + ': ' + e.message));
+      // sql.js 對不是資料庫的檔只說「file is not a database」，換成使用者看得懂的話
+      const why = /not a database|malformed|file is encrypted/i.test(e.message) ? 'Not an ArrayCalc / R1 project file' : e.message;
+      msg($('loadMsg'), 'Cannot read ' + file.name + ': ' + why, 'err');
+      if (analysis) alert(I18N.T('Cannot read ' + file.name + ': ' + why));
       return;
     }
     srcBytes = bytes; srcName = file.name.replace(/\.dbpr$/i, ''); analysis = a;
@@ -3862,7 +3875,9 @@ else if (typeof exports === 'object'){
   // ---------- Amplifier IDs ----------
   // ID 照 R1 的寫法：「1.01」= subnet 1、device 1
   const fmtId = (s, d) => s + '.' + String(d).padStart(2, '0');
-  const parseId = t => { const m = /^\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*$/.exec(t || ''); return m ? { subnet: +m[1], device: +m[2] } : null; };
+  // R1 的 Remote ID：subnet 0–15、device 1–63。超出範圍當成打錯（紅框、不收），以前 16.01、0.00、0.64 都收下來寫進檔（2026-12-10 自己測到）
+  const parseId = t => { const m = /^\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*$/.exec(t || ''); return m && +m[1] <= 15 && +m[2] >= 1 && +m[2] <= 63 ? { subnet: +m[1], device: +m[2] } : null; };
+  const ID_HINT = 'Remote ID: subnet 0–15, device 1–63 (for example 1.01)';
 
   // 一張表：照陣列分段（共用功放的系統併成一段）。段標題列換型號（整段一起換），下面每台功放一列改 ID／名稱
   function renderDevices() {
@@ -3911,7 +3926,7 @@ else if (typeof exports === 'object'){
         mark();
         idIn.onchange = () => {
           const p = parseId(idIn.value);
-          idIn.style.borderColor = p ? '' : 'var(--err)';
+          idIn.style.borderColor = p ? '' : 'var(--err)'; idIn.title = p ? '' : I18N.T(ID_HINT);
           if (!p) return;
           idIn.value = fmtId(p.subnet, p.device);
           devEdits.set(d.id, Object.assign(devEdits.get(d.id) || {}, p));
@@ -3981,7 +3996,7 @@ else if (typeof exports === 'object'){
       };
       idIn.onchange = () => {
         const p = parseId(idIn.value);
-        idIn.style.borderColor = p ? '' : 'var(--err)';
+        idIn.style.borderColor = p ? '' : 'var(--err)'; idIn.title = p ? '' : I18N.T(ID_HINT);
         if (!p) return;
         asEdits.set(a.sg, Object.assign(asEdits.get(a.sg) || {}, { enabled: true }, p));
         renderArrays(); autoRegen();
