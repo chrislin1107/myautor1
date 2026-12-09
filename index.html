@@ -125,7 +125,7 @@
   .syline { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
   .syside { width: 14px; color: var(--dim); font-weight: 700; font-size: 12px; line-height: 24px; }
   .sychips { display: grid; grid-template-columns: repeat(auto-fill, 36px); gap: 4px; flex: 1; }
-  .chip { height: 24px; line-height: 24px; text-align: center; border-radius: 4px; font-size: 12px; cursor: pointer; user-select: none;
+  .chip { height: 24px; line-height: 24px; text-align: center; overflow: hidden; white-space: nowrap; border-radius: 4px; font-size: 12px; cursor: pointer; user-select: none;
     background: var(--chip); color: var(--chiptext); font-variant-numeric: tabular-nums; }
   .chip:hover { background: var(--chiphover); }
   .chip.on { background: #00699b; color: #fff; }
@@ -3266,7 +3266,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
-    { t: '2026-12-09', w: ['Custom EQ'], en: ['Fixed: a channel named like “01+02” (one amp channel driving two boxes) was shown as 02. It now shows 1+2.'], zh: ['修正：名稱像「01+02」的聲道（一路推兩顆）以前顯示成 02，現在顯示 1+2。'] },
+    { t: '2026-12-09', w: ['Custom EQ'], en: ['Fixed: a channel named like “01+02” (one amp channel driving two boxes) was shown as 02. It now shows 1+2.', 'Fixed: a channel with no number in its name no longer spills its whole name out of the box.'], zh: ['修正：名稱像「01+02」的聲道（一路推兩顆）以前顯示成 02，現在顯示 1+2。', '修正：名稱裡沒有編號的聲道，整個名字不會再溢出格子。'] },
     { t: '2026-12-09', w: ['Pages', '分頁'],
       en: ['Your own pages can be dragged to change their order — on the page buttons in 3 · Pages, or by the page titles in the Custom EQ list.', 'A page and all its groups can be deleted in one go (✕ on the page title, or Delete page).'],
       zh: ['自己的分頁可以拖曳調順序：3 · Pages 上面的分頁按鈕，或 Custom EQ 清單裡的分頁標題。', '可以一次刪掉整個分頁和裡面的組（分頁標題的 ✕，或 Delete page）。'] },
@@ -3876,7 +3876,8 @@ else if (typeof exports === 'object'){
   const short = c => { const n = nums(c); return n ? n.join('+') : c.label; };
   const firstNum = c => { const n = nums(c); return n ? n[0] : c.label; }, lastNum = c => { const n = nums(c); return n ? n[n.length - 1] : c.label; };
   // 格子只有 36 px 寬：一路推好幾顆時寫成「1+2」（不補零才放得下），再長（11+12）字縮小；完整名稱在滑鼠提示裡
-  const chipText = c => { const n = nums(c); return !n ? c.label : n.length > 1 ? n.map(x => String(+x)).join('+') : n[0]; };
+  // 名字裡沒有編號（FF Out1 KSL L）：寫整個名字會溢出格子、疊到下一個系統上，改顯示它在這一串裡第幾個
+  const chipText = (c, i) => { const n = nums(c); return !n ? String((i || 0) + 1).padStart(2, '0') : n.length > 1 ? n.map(x => String(+x)).join('+') : n[0]; };
   // 類別：跟頁面排序同一套（SUB 一類，其他照名字第一個字去數字：FF In／FF Side1 → FF）
   const famOf = sy => sy.channels.every(c => c.isSub) ? 'SUB' : (sy.name.trim().split(/\s+/)[0].replace(/\d+$/, '') || sy.name).toUpperCase();
   const famName = (f, list) => f === 'SUB' ? 'SUB' : list[0].name.trim().split(/\s+/)[0].replace(/\d+$/, '');
@@ -4193,7 +4194,7 @@ else if (typeof exports === 'object'){
           paint();
           const others = (member.get(c.key) || []);
           chip.title = c.label + ' · ' + c.name + ' · ' + c.amp + (others.length ? '\nIn: ' + others.map(g => g.name).join(', ') : '');
-          chip.innerHTML = esc(chipText(c)) + (others.length ? dots(others) : '');
+          chip.innerHTML = esc(chipText(c, idx)) + (others.length ? dots(others) : '');
           if (nums(c) && chipText(c).length > 4) { chip.style.fontSize = '10px'; chip.style.letterSpacing = '-.5px'; }
           // 按下：⇧ 點勾一段；一般按下開始拖曳勾選
           chip.onpointerdown = e => {
