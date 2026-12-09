@@ -2774,6 +2774,18 @@ else if (typeof exports === 'object'){
       const leftover = { buttons: 0, pages: [] };
       for (const sv of rows(db, 'select ViewId, Name from Views where Type = 1000 order by ViewId')) {
         if (ourViews.has(sv.ViewId) || !sgNames.has(sv.Name)) continue;
+        // R1 AutoCreate 的「系統 EQ」分頁：系統的 TOPs／SUBs 底下只有一個編號群組時（FF 一串只有一顆：「FF inin XSL TOPs」底下只有
+        // 「FF inin XSL TOPs 1」），R1 把 EQ 和 EQ 2 開關接到那個編號群組，EQ 開不起來，要手動改選上一層（福州檔，2026-12-09 Chris 回報）。
+        // Main 頁的 View EQ 會跳到這頁，所以產生時順手接回「系統 TOPs／SUBs」；兩層的通道一模一樣，只有一個編號群組才改
+        if (/ EQ$/.test(sv.Name)) {
+          for (const t of rows(db, 'select distinct g.GroupId g, g.Name gn, p.GroupId p, p.Name pn from Controls c join Groups g on g.GroupId = c.TargetId and g.Type = 0 ' +
+            'join Groups p on p.GroupId = g.ParentId and p.Type = 0 where c.ViewId = ? and c.TargetType = 0', [sv.ViewId])) {
+            const pn = normName(t.pn), gn = normName(t.gn);
+            if (!/ (TOPs|SUBs)$/.test(pn) || gn.slice(0, pn.length + 1) !== pn + ' ' || !/^\d+$/.test(gn.slice(pn.length + 1))) continue;
+            if (one(db, 'select count(*) n from Groups where ParentId = ?', [t.p]).n !== 1) continue;
+            db.run('update Controls set TargetId = ? where ViewId = ? and TargetType = 0 and TargetId = ?', [t.p, sv.ViewId, t.g]);
+          }
+        }
         const foreign = one(db, 'select count(*) n from Controls where ViewId = ? and ' + NAV_ROW + " and coalesce(UniqueName, '') not like ?", [sv.ViewId, SYSNAV_TAG + '%']).n;
         if (foreign) { leftover.buttons += foreign; leftover.pages.push(sv.Name); }
         db.run('delete from Controls where ViewId = ? and ' + NAV_ROW + ' and (UniqueName like ? or TargetId not in (select ViewId from Views))', [sv.ViewId, SYSNAV_TAG + '%']);
@@ -3278,6 +3290,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['View EQ'], en: ['Fixed: for a system with one box per hang (FF), the EQ on R1\'s own “… EQ” page pointed at the “TOPs 1” group and would not switch on. It now points at the system\'s TOPs group.'], zh: ['修正：一串只有一顆的系統（FF），R1 自己的「… EQ」分頁上 EQ 接到「TOPs 1」群組、開不起來；現在接回系統的 TOPs 群組。'] },
     { t: '2026-12-09', w: ['Pages', '分頁'], en: ['Your own pages (Custom EQ pages, blank pages) can have their own R1 zoom, 50–200%. Leave it empty for automatic.'], zh: ['自己的分頁（Custom EQ 分頁、空白頁）可以各自設定 R1 縮放，50–200%；留空＝自動。'] },
     { t: '2026-12-09', w: ['Custom EQ'], en: ['Pointing at a speaker box shows its full name right away.'], zh: ['滑鼠指到喇叭格子，馬上跳出完整名稱。'] },
     { t: '2026-12-09', w: ['Custom EQ'], en: ['Fixed: a channel named like “01+02” (one amp channel driving two boxes) was shown as 02. It now shows 1+2.', 'Fixed: a channel with no number in its name no longer spills its whole name out of the box.'], zh: ['修正：名稱像「01+02」的聲道（一路推兩顆）以前顯示成 02，現在顯示 1+2。', '修正：名稱裡沒有編號的聲道，整個名字不會再溢出格子。'] },
