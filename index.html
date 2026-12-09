@@ -128,6 +128,9 @@
   .chip { height: 24px; line-height: 24px; text-align: center; overflow: hidden; white-space: nowrap; border-radius: 4px; font-size: 12px; cursor: pointer; user-select: none;
     background: var(--chip); color: var(--chiptext); font-variant-numeric: tabular-nums; }
   .chip:hover { background: var(--chiphover); }
+  #chipTip { position: fixed; z-index: 50; pointer-events: none; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 9px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  #chipTip b { display: block; font-size: 13px; } #chipTip span { color: var(--dim); }
   .chip.on { background: #00699b; color: #fff; }
   .ceqgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 10px; }
   @media (min-width: 980px) { .ceqgrid { grid-template-columns: 320px minmax(0, 1fr); } }
@@ -2866,6 +2869,7 @@ else if (typeof exports === 'object'){
     'Drag to change the page order': '拖曳調整分頁順序', 'Delete this page and its groups': '刪除這個分頁和裡面的組', 'Drag onto another page to change the order': '拖到另一個分頁上調整順序',
     'Remove this page': '移除這一頁', 'The first four pages stay where they are.': '前四頁的位置是固定的。',
     'Custom EQ pages always come before blank pages, so these two cannot swap places.': 'Custom EQ 分頁固定排在空白頁前面，這兩頁不能互換位置。',
+    'In:': '所在的組：',
     'Drag to reorder': '拖曳排序', 'Which amp EQ this group controls': '這組控制後級的哪一組 EQ', 'Mirror L/R when ticking single boxes': '點單顆時左右對稱一起勾',
     'Duplicate': '複製', 'Remove': '移除', 'Tick the whole system': '勾選整個系統',
     'Split this system into zone EQs of n boxes each': '把這個系統每 n 顆分成一組 EQ', 'Where the zone EQs go': '分區 EQ 放在哪一頁',
@@ -3266,6 +3270,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Custom EQ'], en: ['Pointing at a speaker box shows its full name right away.'], zh: ['滑鼠指到喇叭格子，馬上跳出完整名稱。'] },
     { t: '2026-12-09', w: ['Custom EQ'], en: ['Fixed: a channel named like “01+02” (one amp channel driving two boxes) was shown as 02. It now shows 1+2.', 'Fixed: a channel with no number in its name no longer spills its whole name out of the box.'], zh: ['修正：名稱像「01+02」的聲道（一路推兩顆）以前顯示成 02，現在顯示 1+2。', '修正：名稱裡沒有編號的聲道，整個名字不會再溢出格子。'] },
     { t: '2026-12-09', w: ['Pages', '分頁'],
       en: ['Your own pages can be dragged to change their order — on the page buttons in 3 · Pages, or by the page titles in the Custom EQ list.', 'A page and all its groups can be deleted in one go (✕ on the page title, or Delete page).'],
@@ -3638,6 +3643,25 @@ else if (typeof exports === 'object'){
     ['presetSave', 'presetExport', 'reportBtn'].forEach(id => $(id).classList.toggle('hidden', !on));
   }
   let presetRep = null;
+  // 格子的即時提示：整頁共用一個浮動框，指到有 data-tip 的格子就顯示在它上面
+  {
+    const tip = document.createElement('div'); tip.id = 'chipTip'; tip.className = 'hidden'; document.body.appendChild(tip);
+    let on = null;
+    const hide = () => { on = null; tip.classList.add('hidden'); };
+    document.addEventListener('mouseover', e => {
+      const c = e.target.closest && e.target.closest('.chip[data-tip]');
+      if (!c) { if (on) hide(); return; }
+      if (c === on) return;
+      on = c;
+      tip.innerHTML = '<b>' + esc(c.dataset.tip) + '</b>' + (c.dataset.tip2 ? '<span>' + esc(c.dataset.tip2) + '</span>' : '');
+      tip.classList.remove('hidden');
+      const r = c.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+      tip.style.top = (r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6) + 'px';
+    });
+    window.addEventListener('scroll', hide, true);
+    document.addEventListener('pointerdown', hide, true);
+  }
   // 別的檔帶來的排版（換站、套 preset）：區塊照記著的位置放，這個檔裡變高而壓到別塊的往下推開（core applyMoves 用完就拿掉這個記號）
   function refitMoves() { Object.values(moves).forEach(m => { if (m && typeof m === 'object') m.__refit = 1; }); }
   async function applyPreset(P, from) {
@@ -4193,7 +4217,9 @@ else if (typeof exports === 'object'){
           };
           paint();
           const others = (member.get(c.key) || []);
-          chip.title = c.label + ' · ' + c.name + ' · ' + c.amp + (others.length ? '\nIn: ' + others.map(g => g.name).join(', ') : '');
+          // 滑鼠一指到就跳出完整名稱（瀏覽器內建的 title 要等一秒，Chris 2026-12-09）；第二行是後級和所在的組
+          chip.dataset.tip = c.label;
+          chip.dataset.tip2 = c.amp + (others.length ? ' · ' + I18N.T('In:') + ' ' + others.map(g => g.name).join(', ') : '');
           chip.innerHTML = esc(chipText(c, idx)) + (others.length ? dots(others) : '');
           if (nums(c) && chipText(c).length > 4) { chip.style.fontSize = '10px'; chip.style.letterSpacing = '-.5px'; }
           // 按下：⇧ 點勾一段；一般按下開始拖曳勾選
