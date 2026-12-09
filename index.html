@@ -430,6 +430,7 @@
         <button id="pageNameReset" class="ghost hidden" title="Back to the prefix name">Reset name</button>
         <label id="pageZoomBox" class="row hidden" style="gap:6px;margin-left:12px" title="Zoom of this page in R1, 50–200%. Leave it empty for automatic.">R1 zoom <input id="pageZoomIn" type="number" min="50" max="200" step="5" style="width:72px"> %</label>
         <button id="pageZoomAuto" class="ghost hidden" title="Back to automatic zoom">Auto zoom</button>
+        <label id="pageNavBox" class="row hidden" style="gap:6px;margin-left:12px" title="Untick to leave this page out of the row of page buttons at the top of every page. It stays reachable from R1's own page tabs."><input id="pageNavChk" type="checkbox" checked> In page buttons</label>
         <span style="flex:1"></span>
         <button id="pageAdd" class="ghost" title="Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.">+ Blank page</button>
         <button id="pageDel" class="ghost hidden" title="Remove this page">Delete page</button>
@@ -922,13 +923,16 @@ else if (typeof exports === 'object'){
         let pageOpts = { outputRouting: true };
         const po = one(db, "select UniqueName u from Controls where ViewId = ? and UniqueName like 'MyAutoR1|opt|%'", [view.ViewId]);
         if (po) try { pageOpts = Object.assign(pageOpts, JSON.parse(po.u.slice('MyAutoR1|opt|'.length))); delete pageOpts.v; delete pageOpts.p; } catch (err) { /* 看不懂就照預設 */ }
+        // 不放在跳頁鈕列的分頁（hv＝它們的頁 ID）：MAIN 的導覽列找不到，從這裡補，位移／貼上／空白頁的記號才讀得回來
+        const hiddenViews = (Array.isArray(pageOpts.hv) ? pageOpts.hv : []).map(Number).filter(id => id > 0 && one(db, 'select ViewId from Views where ViewId = ? and Type = 1000', [id]));
+        delete pageOpts.hv;
         // 略過的系統：新版直接記在選項裡。舊檔沒有才用「功能群組裡完全沒有它的通道」推——那個推法在系統只有 D12／D6 這類後級、
         // 又被排除出 EQ 和 Mute 群組時會誤判成略過，丟回來整欄不見（2026-12-05 fuzz：Capper 上海檔的 C）
         if (Array.isArray(pageOpts.skip)) { const names = new Set(list.map(sy => sy.name)); skip.length = 0; pageOpts.skip.forEach(n => { if (names.has(n)) skip.push(n); }); }
         delete pageOpts.skip;
         // 拖過的區塊：我們的頁面上 UniqueName 記著的位移
         const moves = {};
-        const ourViews = rows(db, 'select distinct TargetId id from Controls where ViewId = ? and Type = 4 and ActionType = 2 and TargetType = 5 and PosY = 10', [view.ViewId]).map(r => r.id).concat([view.ViewId]);
+        const ourViews = rows(db, 'select distinct TargetId id from Controls where ViewId = ? and Type = 4 and ActionType = 2 and TargetType = 5 and PosY = 10', [view.ViewId]).map(r => r.id).concat([view.ViewId], hiddenViews);
         // 位移後面還記著區塊左上角的絕對位置（x、y，2026-12-07）：換站／套 preset 到系統不一樣的檔，照位置放才不會跑位。
         // 舊檔的記號沒有 x、y：用那個區塊（同一個 JoinedId）現在在檔案裡的左上角
         for (const r of rows(db, "select UniqueName u, ViewId v, JoinedId j from Controls where UniqueName like 'MyAutoR1|move|%' and ViewId in (" + ourViews.map(Number).join(',') + ')')) {
@@ -1191,6 +1195,7 @@ else if (typeof exports === 'object'){
     prefix: '',               // 根群組「<prefix> R1」、控制頁「<prefix> Main」；留空 = AUTO R1、MAIN／INPUT／OUTPUT／EQ
     skip: [],                 // 不要放進來的系統名稱
     pageZoom: {},             // 自己的分頁（Custom EQ 分頁、空白頁）指定的 R1 縮放：{ 頁面 key: 50–200 }；沒指定＝自動（2026-12-09 Chris）
+    navHide: [],              // 自己的分頁（Custom EQ 分頁、空白頁）不要出現在每頁最上面那排跳頁鈕的：頁面 key 的清單（2026-12-09 Chris：分頁一多整排很亂）
     blankPages: [],           // 另外加的空白頁（頁面 key，預設頁名＝前綴＋key）：只有導覽列、Logo、標題
     buildR1Tree: false,       // 備案：檔案沒按過 R1 AutoCreate 時自己補表、建群組樹。
                               // 預設關閉——正常流程要先在 R1 按 AutoCreate，它還會建每個系統的分頁
@@ -2402,6 +2407,13 @@ else if (typeof exports === 'object'){
     if (main) ours.add(main.ViewId);
     if (main) rows(db, 'select TargetId from Controls where ViewId = ? and Type = 4 and ActionType = 2 and TargetType = 5 and PosY = 10', [main.ViewId])
       .forEach(r => { if (one(db, 'select ViewId from Views where ViewId = ? and Type = 1000', [r.TargetId]) && isOurView(db, r.TargetId)) ours.add(r.TargetId); });
+    // 不放在跳頁鈕列的分頁：MAIN 的導覽列沒有它，頁 ID 記在 MAIN 頁 Logo 的選項記號（hv）。它自己那頁還是有一顆跳回自己的鈕，照樣用 isOurView 認
+    if (main) {
+      const po = one(db, "select UniqueName u from Controls where ViewId = ? and UniqueName like 'MyAutoR1|opt|%'", [main.ViewId]);
+      let hv = [];
+      try { hv = (po && JSON.parse(po.u.slice('MyAutoR1|opt|'.length)).hv) || []; } catch (e) { /* 看不懂就當沒有 */ }
+      (Array.isArray(hv) ? hv : []).map(Number).forEach(id => { if (id > 0 && one(db, 'select ViewId from Views where ViewId = ? and Type = 1000', [id]) && isOurView(db, id)) ours.add(id); });
+    }
     return { root: rootRow ? rootRow.GroupId : 0, views: [...ours] };
   }
   function cleanup(db, o) {
@@ -2594,11 +2606,15 @@ else if (typeof exports === 'object'){
       const nEq = PAGES.length + extra.length;
       const pages = PAGES.concat(extra, blank).map((p, i) => ({ key: p, viewId: base + 1 + i, name: customName(o, p) || pageName(o, p), def: pageName(o, p),
         custom: i >= PAGES.length && i < nEq, blank: i >= nEq }));
+      // 自己的分頁可以不放進跳頁鈕列（o.navHide）。內建四頁一定放
+      { const hide = new Set((o.navHide || []).map(String)); pages.forEach(p => { p.navHide = (p.custom || p.blank) && hide.has(p.key); }); }
       const twin = pages.find((p, i) => pages.findIndex(q => q.name.toLowerCase() === p.name.toLowerCase()) !== i);
       if (twin) throw new Error('Two pages are both named "' + twin.name + '". Rename one of them.');
       const nameClash = [...new Set(otherViews.filter(n => pages.some(p => p.name === n)))];
       // 導覽列：目前這頁亮藍、其他灰
-      const head = page => pages.map((p, i) => ({ blk: 'nav' + i, Type: 4, PosX: 10 + i * 150, PosY: 10, Width: 140, Height: 25,
+      // 不放進跳頁鈕列的分頁：別頁看不到它的鈕；它自己那頁照樣有自己那顆（亮藍，照原本的頁序排），
+      // 「這頁是我們做的」（isOurView）和刪除／貼上的記號都靠這顆。區塊名照原本的頁序（nav＋i），位置照實際排到第幾顆
+      const head = page => pages.map((p, i) => ({ p, i })).filter(e => !e.p.navHide || e.p === page).map(({ p, i }, n) => ({ blk: 'nav' + i, Type: 4, PosX: 10 + n * 150, PosY: 10, Width: 140, Height: 25,
         DisplayName: p.name, Flags: 262, MainColor: p === page ? THEME.navOn : THEME.nav, SubColor: p === page ? THEME.navOn : THEME.nav,
         ActionType: 2, TargetType: 5, TargetId: p.viewId }))
         .concat([{ blk: 'logo', logo: true, Type: 14, PosX: 10, PosY: 46, Width: 38, Height: 38, MainColor: 1, SubColor: 1, LabelColor: 1, Flags: 38,
@@ -2706,7 +2722,8 @@ else if (typeof exports === 'object'){
         const mainLogo = pages[0].controls.find(c => c.blk === 'logo');
         if (mainLogo) mainLogo.UniqueName = OPT_TAG + JSON.stringify({ outputRouting: o.outputRouting !== false, v: pages[0].viewId, skip: o.skip || [], p: o.prefix,
           names: Object.fromEntries(pages.filter(p => p.name !== p.def).map(p => [p.key, p.name])), blank,
-          zoom: Object.fromEntries(pages.filter(p => p.zoomSet).map(p => [p.key, p.zoom])) });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
+          zoom: Object.fromEntries(pages.filter(p => p.zoomSet).map(p => [p.key, p.zoom])),
+          hide: pages.filter(p => p.navHide).map(p => p.key), hv: pages.filter(p => p.navHide).map(p => p.viewId) });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
       }
       images.forEach((im, i) => {
         // R1 的 PictureData 是 Qt 的 QImage 序列化：4 bytes 大端 1（有圖）＋ PNG 檔（R1 自己的 templates.r2t 也是這樣存）
@@ -2797,8 +2814,8 @@ else if (typeof exports === 'object'){
         // 別人還有效的跳頁鈕（AutoR1 原版的頁還在）留著，我們的接在右邊
         const kept = one(db, 'select max(PosX + Width) r from Controls where ViewId = ? and ' + NAV_ROW, [sv.ViewId]);
         const x0 = kept && kept.r != null ? kept.r + 10 : 10;
-        pages.forEach((p, i) => {
-          const r = Object.assign({}, BASE, { Type: 4, PosX: x0 + i * 150, PosY: 10, Width: 140, Height: 25, DisplayName: p.name, Flags: 262,
+        pages.map((p, i) => ({ p, i })).filter(e => !e.p.navHide).forEach(({ p, i }, n) => {
+          const r = Object.assign({}, BASE, { Type: 4, PosX: x0 + n * 150, PosY: 10, Width: 140, Height: 25, DisplayName: p.name, Flags: 262,
             MainColor: THEME.nav, SubColor: THEME.nav, ActionType: 2, TargetType: 5, TargetId: p.viewId, UniqueName: SYSNAV_TAG + sv.ViewId + '|' + i, ViewId: sv.ViewId });
           st.run(cols_.map(k => r[k]));
         });
@@ -2819,7 +2836,7 @@ else if (typeof exports === 'object'){
         systems: systems.map(s => s.name), columns: cols.map(c => c.partName),
         channelRows: ids.channelRows, controls: total, missing: cols.missing || [], renamed: cols.renamed || [],
         pages: pages.map(p => ({ name: p.name, controls: p.controls.length + (p.kept || []).length, width: p.width, height: p.height, zoom: p.zoom, fits: p.fits })),
-        layouts: pages.map(p => ({ name: p.name, def: p.def, key: p.key, custom: p.custom, blank: p.blank, kept: (p.kept || []).length, zoom: p.zoom, zoomSet: !!p.zoomSet,
+        layouts: pages.map(p => ({ name: p.name, def: p.def, key: p.key, custom: p.custom, blank: p.blank, kept: (p.kept || []).length, zoom: p.zoom, zoomSet: !!p.zoomSet, navHide: !!p.navHide,
           controls: p.controls.concat((p.kept || []).map(k => Object.assign({}, k, { kept: true }))), width: p.width, height: p.height })),
         layout: { controls: pages[0].controls, width: pages[0].width, height: pages[0].height },
       };
@@ -2934,7 +2951,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'R1 zoom': 'R1 縮放', 'Auto zoom': '自動縮放', 'Back to automatic zoom': '回到自動縮放', 'Zoom of this page in R1, 50–200%. Leave it empty for automatic.': '這一頁在 R1 裡的縮放，50–200%。留空＝自動。', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'In page buttons': '放進跳頁按鈕列', "Untick to leave this page out of the row of page buttons at the top of every page. It stays reachable from R1's own page tabs.": '取消勾選，這一頁就不會出現在每頁最上面那排跳頁按鈕；還是可以從 R1 自己的分頁列進去。', 'R1 zoom': 'R1 縮放', 'Auto zoom': '自動縮放', 'Back to automatic zoom': '回到自動縮放', 'Zoom of this page in R1, 50–200%. Leave it empty for automatic.': '這一頁在 R1 裡的縮放，50–200%。留空＝自動。', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -3290,6 +3307,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Pages', '分頁'], en: ['Your own pages can be left out of the row of page buttons at the top of every page (untick “In page buttons”).'], zh: ['自己的分頁可以選擇不放進每頁最上面那排跳頁按鈕（取消勾選「放進跳頁按鈕列」）。'] },
     { t: '2026-12-09', w: ['View EQ'], en: ['Fixed: for a system with one box per hang (FF), the EQ on R1\'s own “… EQ” page pointed at the “TOPs 1” group and would not switch on. It now points at the system\'s TOPs group.'], zh: ['修正：一串只有一顆的系統（FF），R1 自己的「… EQ」分頁上 EQ 接到「TOPs 1」群組、開不起來；現在接回系統的 TOPs 群組。'] },
     { t: '2026-12-09', w: ['Pages', '分頁'], en: ['Your own pages (Custom EQ pages, blank pages) can have their own R1 zoom, 50–200%. Leave it empty for automatic.'], zh: ['自己的分頁（Custom EQ 分頁、空白頁）可以各自設定 R1 縮放，50–200%；留空＝自動。'] },
     { t: '2026-12-09', w: ['Custom EQ'], en: ['Pointing at a speaker box shows its full name right away.'], zh: ['滑鼠指到喇叭格子，馬上跳出完整名稱。'] },
@@ -3651,7 +3669,7 @@ else if (typeof exports === 'object'){
     const lab = keys => [...keys].map(k => label.get(k)).filter(Boolean);
     return { kind: 'MyAutoR1 preset', v: 1, app: APP_VERSION, saved: new Date().toISOString().slice(0, 10), from: srcName,
       prefix: $('prefix').value, skip: [...document.querySelectorAll('[data-sys]')].filter(c => !c.checked).map(c => c.dataset.sys),
-      pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice(), zoom: Object.assign({}, pageZoom) },
+      pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice(), zoom: Object.assign({}, pageZoom), hide: navHide.slice() },
       exclude: Object.fromEntries(Object.entries(exclude).map(([f, ks]) => [f, lab(ks)])),
       customEq: ceqs.map(c => ({ name: c.name, eq: c.eq, page: c.page || '', slot: c.slot || null, keys: lab(c.keys) })),
       images: images.map(im => ({ name: im.name, data: b64(im.data), x: im.x, y: im.y, w: im.w, h: im.h })),
@@ -3983,7 +4001,7 @@ else if (typeof exports === 'object'){
       ceqs = ceqs.filter(c => c.page !== key); ceqActive = Math.max(0, ceqs.indexOf(cur));
       ceqCollapsed.delete(key);
     }
-    delete moves[key]; delete pageNames[key]; delete pageZoom[key];
+    delete moves[key]; delete pageNames[key]; delete pageZoom[key]; navHide = navHide.filter(k => k !== key);
     commit();
   }
   // 新分頁的名字不能跟內建四頁同名（頁面 key 會撞，位移套到錯的頁）
@@ -4362,7 +4380,7 @@ else if (typeof exports === 'object'){
       }),
       images: images.map(im => ({ name: im.name, data: im.data, x: im.x, y: im.y, w: im.w, h: im.h })),
       moves, removeStale: [...staleRoots].filter(x => !keepStale.has(x)),
-      outputRouting: $('optOutRouting').checked, pageNames: Object.assign({}, pageNames), blankPages: blankPages.slice(), pageZoom: Object.assign({}, pageZoom),
+      outputRouting: $('optOutRouting').checked, pageNames: Object.assign({}, pageNames), blankPages: blankPages.slice(), pageZoom: Object.assign({}, pageZoom), navHide: navHide.slice(),
     };
   }
 
@@ -4417,12 +4435,14 @@ else if (typeof exports === 'object'){
   // 頁面選項：OUTPUT 放不放 Routing（沒給就照預設：開）。INPUT 一律拆 L／R，不給選
   // 單獨改過名的頁（頁面 key → 名字）跟著頁面選項走：丟回舊檔、套用別的檔、預設檔、復原都讀得回來
   // 自己加的空白頁（頁面 key 的清單，Chris 2026-12-06）：key 固定是「Page N」，顯示的名字照一般頁面改名（pageNames）
-  let pageNames = {}, pageZoom = {}, blankPages = [], gotoPage = null;
+  let pageNames = {}, pageZoom = {}, navHide = [], blankPages = [], gotoPage = null;
   function setPageOpts(po) {
     $('optOutRouting').checked = !po || po.outputRouting !== false;
     blankPages = po && Array.isArray(po.blank) ? [...new Set(po.blank.filter(b => typeof b === 'string' && b.trim()))] : [];
     pageNames = {};
     if (po && po.names && typeof po.names === 'object') Object.entries(po.names).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) pageNames[k] = v.trim().slice(0, 60); });
+    // 不放進跳頁鈕列的分頁（頁面 key）
+    navHide = po && Array.isArray(po.hide) ? [...new Set(po.hide.filter(k => typeof k === 'string' && k))] : [];
     // 自己的分頁指定的 R1 縮放（頁面 key → 50–200）
     pageZoom = {};
     if (po && po.zoom && typeof po.zoom === 'object') Object.entries(po.zoom).forEach(([k, v]) => { const z = Math.round(+v); if (z) pageZoom[k] = Math.max(50, Math.min(200, z)); });
@@ -4446,6 +4466,7 @@ else if (typeof exports === 'object'){
       if (clip && clip.page === old) clip.page = v;
       delete pageNames[old]; pageNames[v] = v;
       if (pageZoom[old]) { pageZoom[v] = pageZoom[old]; delete pageZoom[old]; }
+      navHide = navHide.map(k => k === old ? v : k);
       renderCustom();
       autoRegen();
       return;
@@ -4471,6 +4492,14 @@ else if (typeof exports === 'object'){
     const z = Math.round(+$('pageZoomIn').value);
     if (z) pageZoom[lay.key] = Math.max(50, Math.min(200, z)); else delete pageZoom[lay.key];
     $('pageZoomIn').value = pageZoom[lay.key] || '';
+    autoRegen();
+  };
+  // 自己的分頁要不要放進每頁最上面那排跳頁鈕（2026-12-09 Chris）
+  $('pageNavChk').onchange = () => {
+    const lay = layouts && layouts[current];
+    if (!lay || !(lay.blank || lay.custom)) return;
+    navHide = navHide.filter(k => k !== lay.key);
+    if (!$('pageNavChk').checked) navHide.push(lay.key);
     autoRegen();
   };
   $('pageZoomAuto').onclick = () => { const lay = layouts && layouts[current]; if (lay) { delete pageZoom[lay.key]; $('pageZoomIn').value = ''; autoRegen(); } };
@@ -4514,7 +4543,7 @@ else if (typeof exports === 'object'){
   let hist = [], future = [], histNow = null, savedState = null, imgSeq = 0;
   const imgById = new Map();
   function stateNow() {
-    return JSON.stringify({ prefix: $('prefix').value, pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice(), zoom: Object.assign({}, pageZoom) },
+    return JSON.stringify({ prefix: $('prefix').value, pageOpts: { outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice(), zoom: Object.assign({}, pageZoom), hide: navHide.slice() },
       skip: [...document.querySelectorAll('[data-sys]')].filter(c => !c.checked).map(c => c.dataset.sys),
       exclude: Object.fromEntries(Object.entries(exclude).map(([k, v]) => [k, [...v]])),
       dev: [...devEdits], as: [...asEdits],
@@ -4860,6 +4889,8 @@ else if (typeof exports === 'object'){
     // R1 縮放：只有自己的分頁（Custom EQ 分頁、空白頁）可以指定；沒指定時欄位空著，淡字顯示目前自動排出來的縮放
     const own = !!(cur.blank || cur.custom);
     $('pageZoomBox').classList.toggle('hidden', !own);
+    $('pageNavBox').classList.toggle('hidden', !own);
+    $('pageNavChk').checked = !(own && navHide.includes(cur.key));
     $('pageZoomAuto').classList.toggle('hidden', !(own && pageZoom[cur.key]));
     if (document.activeElement !== $('pageZoomIn')) $('pageZoomIn').value = own && pageZoom[cur.key] ? pageZoom[cur.key] : '';
     $('pageZoomIn').placeholder = own ? cur.zoom : '';
