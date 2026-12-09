@@ -2881,6 +2881,7 @@ else if (typeof exports === 'object'){
     'undo': '復原', 'Drag ⠿': '拖 ⠿', 'reorder groups': '調整群組順序', '2 · Custom EQ': '2 · Custom EQ', '3 · Pages': '3 · 頁面',
     'Report…': '報告…', 'Download offline version…': '下載離線版…', 'Download offline version': '下載離線版', 'Enter your access code.': '請輸入授權碼。', 'Access code': '授權碼', 'Cancel': '取消', 'access code needed': '需要授權碼', 'one page to print or save as PDF': '一頁，可列印或存成 PDF',
     // 2026-12-09 Chris：中文不叫「公司預設／預設檔」，一律叫 Preset
+    'Apply this preset? It replaces the prefix, groups, custom EQ, images and page layout set in this project. (Undo brings them back)': '要套用這個 Preset 嗎？這個專案已經設好的字首、群組、Custom EQ、圖片和頁面排版會被換掉。（可以復原）',
     'Apply house preset': '套用 Preset', 'Save as house preset': '存成 Preset', 'prefix, images, layout, custom EQ': '字首、圖片、排版、Custom EQ',
     'Export preset file…': '匯出 Preset 檔…', 'share with colleagues': '分享給同事', 'Import preset file…': '匯入 Preset 檔…', '.json from a colleague': '同事給的 .json',
     'Not a My Auto R1 preset file.': '這不是 My Auto R1 的 Preset 檔。', 'Replace the house preset saved on this computer?': '要取代這台電腦裡存的 Preset 嗎？',
@@ -3257,6 +3258,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Preset'], en: ['Applying a preset now asks for confirmation first.'], zh: ['套用 Preset 前會先跳確認。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['Fixed: with no prefix, pages you named yourself keep the capitalisation you typed.'], zh: ['修正：沒填字首時，自己取名的分頁不會再被轉成全部大寫。'] },
     { t: '2026-12-09', w: ['Menu', '⋯ 選單'], en: ['Chinese interface: the house preset is now simply called Preset.'], zh: ['中文介面：「公司預設」改叫 Preset。'] },
     { t: '2026-12-07', w: ['Preset / next station', 'Preset／換站'],
@@ -3652,7 +3654,9 @@ else if (typeof exports === 'object'){
     try { localStorage.setItem(PRESET_KEY, JSON.stringify(presetNow())); presetMenu(); alert(I18N.T('Saved as the house preset on this computer.')); }
     catch (e) { alert(I18N.T('Could not save the preset here (images too large?) — use Export preset file instead.')); }
   };
-  $('presetApply').onclick = () => { const P = presetStored(); applyPreset(P, 'house preset (' + (P.from || '') + ')'); };
+  // 套用前先問（2026-12-09 Chris）：免得剛排完還沒下載就被 preset 整個換掉
+  const okPreset = () => confirm(I18N.T('Apply this preset? It replaces the prefix, groups, custom EQ, images and page layout set in this project. (Undo brings them back)'));
+  $('presetApply').onclick = () => { const P = presetStored(); if (okPreset()) applyPreset(P, 'house preset (' + (P.from || '') + ')'); };
   $('presetExport').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(presetNow(), null, 1)], { type: 'application/json' }));
@@ -3667,7 +3671,7 @@ else if (typeof exports === 'object'){
     if (!P || P.kind !== 'MyAutoR1 preset') { alert(I18N.T('Not a My Auto R1 preset file.')); return; }
     try { localStorage.setItem(PRESET_KEY, JSON.stringify(P)); } catch (err) { /* 存不下就只套用這次 */ }
     presetMenu();
-    if (analysis && analysis.r1Ready) applyPreset(P, f.name);
+    if (analysis && analysis.r1Ready) { if (okPreset()) applyPreset(P, f.name); }
     else alert(I18N.T('Preset saved on this computer — open a .dbpr and choose Apply house preset.'));
   };
 
