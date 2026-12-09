@@ -3345,6 +3345,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['Fixed: stepping R1 zoom up or down on an automatic page now starts from the zoom shown, not from 50%.'], zh: ['修正：自動縮放的頁按 R1 zoom 的加減，從目前顯示的數字起算，不再從 50% 開始。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['A blank page is now a full screen in size (at 70%), not just a title strip.'], zh: ['空白頁現在是一整個畫面大（70%），不再只有標題那一條。'] },
     { t: '2026-12-09', w: ['MAIN'], en: ['ArrayProcessing slot buttons: slots with no data are grey, so the ones in use stand out.'], zh: ['ArrayProcessing Slot 按鈕：沒有資料的 Slot 改成灰色，一眼看出哪幾格有用到。'] },
     { t: '2026-12-09', w: ['Undo', '復原'], en: ['Fixed: after applying settings from another file, one undo now takes it all back.'], zh: ['修正：套用別的檔的設定後，按一次復原就能完全退回。'] },
@@ -4576,6 +4577,17 @@ else if (typeof exports === 'object'){
   $('pageDel').onclick = () => { const lay = layouts && layouts[current]; if (lay && (lay.blank || lay.custom)) deletePage(lay.key); };
   $('pageNameReset').onclick = () => { const lay = layouts && layouts[current]; if (lay) { delete pageNames[lay.key]; autoRegen(); } };
   // 自己的分頁的 R1 縮放（2026-12-09 Chris）：填 50–200，清空＝自動
+  // 欄位留空（自動）時按 ＋／－ 或上下鍵：瀏覽器會從最小值 50 起算，改成從目前實際的縮放（placeholder）加減一格（Chris 2026-12-09）
+  {
+    const zin = $('pageZoomIn'); let dir = 0;
+    const stepFromShown = d => { const base = +zin.placeholder || 100; zin.value = Math.max(50, Math.min(200, (d > 0 ? Math.floor(base / 5) : Math.ceil(base / 5)) * 5 + d * 5)); };
+    zin.addEventListener('keydown', e => {
+      if (zin.value !== '' || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault(); stepFromShown(e.key === 'ArrowUp' ? 1 : -1); zin.dispatchEvent(new Event('change'));
+    });
+    zin.addEventListener('pointerdown', e => { dir = zin.value === '' ? (e.offsetY < zin.clientHeight / 2 ? 1 : -1) : 0; });
+    zin.addEventListener('input', e => { if (dir && !e.inputType) stepFromShown(dir); dir = 0; });
+  }
   $('pageZoomIn').onchange = () => {
     const lay = layouts && layouts[current];
     if (!lay || !(lay.blank || lay.custom)) return;
