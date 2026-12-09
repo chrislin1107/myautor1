@@ -181,6 +181,10 @@
   .psech b { font-size: 13px; }
   .psech .hint { flex: 1; font-size: 11px; }
   .psech.dragover { background: var(--selbg); outline: 1px dashed var(--accent); }
+  .psech .grip { cursor: grab; color: var(--faint); font-size: 13px; }
+  .psech .pdel { align-self: center; padding: 0 6px; }
+  .tabs button.dragover { outline: 2px dashed var(--accent); outline-offset: 1px; }
+  .tabs button[draggable="true"] { cursor: grab; }
   .gcard .warn1 { grid-column: 3 / 5; font-size: 11px; color: var(--warn); }
   .tog { padding: 1px 6px; border-radius: 4px; font-size: 11px; background: var(--chip); color: #999; cursor: pointer; user-select: none; }
   .tog.on { background: #2a6e93; color: #fff; }
@@ -423,7 +427,7 @@
         <button id="pageNameReset" class="ghost hidden" title="Back to the prefix name">Reset name</button>
         <span style="flex:1"></span>
         <button id="pageAdd" class="ghost" title="Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.">+ Blank page</button>
-        <button id="pageDel" class="ghost hidden" title="Remove this blank page">Delete page</button>
+        <button id="pageDel" class="ghost hidden" title="Remove this page">Delete page</button>
       </div>
       <div class="toolbar">
         <div class="tgroup"><span class="tlabel">Zoom</span>
@@ -2859,6 +2863,9 @@ else if (typeof exports === 'object'){
     '⚠ EQ1 is also the system EQ on the EQ page — both write the same curve': '⚠ EQ 頁的系統 EQ 也是 EQ1 —— 兩者會寫同一條曲線',
     'Function group members': '功能群組成員', '— untick channels to leave them out of a function group': '—— 取消勾選就把聲道排除在功能群組外',
     'All': '全選', 'None': '全不選', 'Group tree': '群組樹', '— what goes into R1': '—— 會寫進 R1 的內容',
+    'Drag to change the page order': '拖曳調整分頁順序', 'Delete this page and its groups': '刪除這個分頁和裡面的組', 'Drag onto another page to change the order': '拖到另一個分頁上調整順序',
+    'Remove this page': '移除這一頁', 'The first four pages stay where they are.': '前四頁的位置是固定的。',
+    'Custom EQ pages always come before blank pages, so these two cannot swap places.': 'Custom EQ 分頁固定排在空白頁前面，這兩頁不能互換位置。',
     'Drag to reorder': '拖曳排序', 'Which amp EQ this group controls': '這組控制後級的哪一組 EQ', 'Mirror L/R when ticking single boxes': '點單顆時左右對稱一起勾',
     'Duplicate': '複製', 'Remove': '移除', 'Tick the whole system': '勾選整個系統',
     'Split this system into zone EQs of n boxes each': '把這個系統每 n 顆分成一組 EQ', 'Where the zone EQs go': '分區 EQ 放在哪一頁',
@@ -3024,6 +3031,7 @@ else if (typeof exports === 'object'){
     // Custom EQ 匯入、清除、新分頁（不在畫面上的對話框也走這裡）
     [/^⚠ (\d+) channels in the file were not found in this project$/, (m, k) => '⚠ 檔案中有 ' + k + ' 個聲道在這個專案找不到'],
     [/^⚠ Cannot read this file: (.*)$/s, (m, e) => '⚠ 無法讀取這個檔案：' + e],
+    [/^Delete the page "(.+)" and its (\d+) custom EQ group\(s\)\? \(Undo brings them back\)$/s, (m, p, n) => '要刪除「' + p + '」這一頁和裡面的 ' + n + ' 組 Custom EQ 嗎？（可以用復原找回）'],
     [/^Delete the page "(.+)" and everything on it\? \(Undo brings it back\)$/s, (m, p) => '要刪除「' + p + '」這一頁和上面所有東西嗎？（可以用復原找回）'],
     [/^Remove all (\d+) custom EQs\? \(Undo brings them back\)$/, (m, k) => '要移除全部 ' + k + ' 組 Custom EQ 嗎？（可以用復原找回）'],
     [/^Name of the new page \(its EQs are stacked top to bottom, in this list order\):$/, () => '新分頁的名稱（EQ 依清單順序由上往下排）：'],
@@ -3258,6 +3266,10 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Custom EQ'], en: ['Fixed: a channel named like “01+02” (one amp channel driving two boxes) was shown as 02. It now shows 1+2.'], zh: ['修正：名稱像「01+02」的聲道（一路推兩顆）以前顯示成 02，現在顯示 1+2。'] },
+    { t: '2026-12-09', w: ['Pages', '分頁'],
+      en: ['Your own pages can be dragged to change their order — on the page buttons in 3 · Pages, or by the page titles in the Custom EQ list.', 'A page and all its groups can be deleted in one go (✕ on the page title, or Delete page).'],
+      zh: ['自己的分頁可以拖曳調順序：3 · Pages 上面的分頁按鈕，或 Custom EQ 清單裡的分頁標題。', '可以一次刪掉整個分頁和裡面的組（分頁標題的 ✕，或 Delete page）。'] },
     { t: '2026-12-09', w: ['Preset'], en: ['Applying a preset now asks for confirmation first.'], zh: ['套用 Preset 前會先跳確認。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['Fixed: with no prefix, pages you named yourself keep the capitalisation you typed.'], zh: ['修正：沒填字首時，自己取名的分頁不會再被轉成全部大寫。'] },
     { t: '2026-12-09', w: ['Menu', '⋯ 選單'], en: ['Chinese interface: the house preset is now simply called Preset.'], zh: ['中文介面：「公司預設」改叫 Preset。'] },
@@ -3428,7 +3440,7 @@ else if (typeof exports === 'object'){
   }
 
   function ceqsFrom(list) {
-    const zoneOf = n => (analysis.systems.find(sy => new RegExp('^' + sy.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\d{2}(-\\d{2})?( [LRC])?$').test(n)) || {}).name;
+    const zoneOf = n => (analysis.systems.find(sy => new RegExp('^' + sy.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\d{2}(\\+\\d{2})*(-\\d{2})?( [LRC])?$').test(n)) || {}).name;
     return list.map(c => Object.assign(newGroup(c.name, c.keys), { eq: c.eq, auto: false, split: zoneOf(c.name), page: c.page || '', slot: c.slot || null }));
   }
 
@@ -3858,7 +3870,13 @@ else if (typeof exports === 'object'){
   const chByKey = () => new Map(analysis.systems.flatMap(sy => sy.channels.map(c => [c.key, Object.assign({ system: sy.name }, c)])));
   // 每個系統照邊分串，串裡照音箱名排（Main 01L 在最上面）
   const strings = sy => ['L', 'C', 'R'].map(side => ({ side, chs: sy.channels.filter(c => c.side === side).sort((a, b) => natural(a.label, b.label)) })).filter(x => x.chs.length);
-  const short = c => { const m = /(\d+)\s*[LRC]?\s*$/.exec(c.label); return m ? m[1].padStart(2, '0') : c.label; };
+  // 喇叭名字尾巴的編號："FF Side 01L" → ['01']；一路推兩顆的 "FF Side 01+02L" → ['01', '02']。
+  // 以前只抓最後一個數字，01+02、03+04 會顯示成 02、04，看起來像編號跑掉（2026-12-09 回報）
+  const nums = c => { const m = /(\d+(?:\s*\+\s*\d+)*)\s*[LRC]?\s*$/.exec(c.label); return m ? m[1].split('+').map(x => x.trim().padStart(2, '0')) : null; };
+  const short = c => { const n = nums(c); return n ? n.join('+') : c.label; };
+  const firstNum = c => { const n = nums(c); return n ? n[0] : c.label; }, lastNum = c => { const n = nums(c); return n ? n[n.length - 1] : c.label; };
+  // 格子只有 36 px 寬：一路推好幾顆時寫成「1+2」（不補零才放得下），再長（11+12）字縮小；完整名稱在滑鼠提示裡
+  const chipText = c => { const n = nums(c); return !n ? c.label : n.length > 1 ? n.map(x => String(+x)).join('+') : n[0]; };
   // 類別：跟頁面排序同一套（SUB 一類，其他照名字第一個字去數字：FF In／FF Side1 → FF）
   const famOf = sy => sy.channels.every(c => c.isSub) ? 'SUB' : (sy.name.trim().split(/\s+/)[0].replace(/\d+$/, '') || sy.name).toUpperCase();
   const famName = (f, list) => f === 'SUB' ? 'SUB' : list[0].name.trim().split(/\s+/)[0].replace(/\d+$/, '');
@@ -3881,6 +3899,46 @@ else if (typeof exports === 'object'){
       !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) { e.preventDefault(); undoRedo(e.shiftKey); }
   });
   function commit() { renameAuto(); renderCustom(); autoRegen(); }
+  // ---------- 分頁順序、整頁刪除（2026-12-09 回報的建議）----------
+  // 分頁順序沒有另外存：Custom EQ 分頁照「組別清單裡第一次出現的順序」、空白頁照 blankPages 的順序，內建四頁固定在最前面、
+  // 空白頁固定在 Custom EQ 分頁後面。所以搬分頁＝把那一頁的組整批搬到目標頁的前面／後面（或在 blankPages 裡換位置）
+  const pageKind = key => blankPages.includes(key) ? 'blank' : ceqs.some(c => c.page === key) ? 'custom' : '';
+  function movePage(src, dst) {
+    if (!src || src === dst) return false;
+    const ks = pageKind(src), kd = pageKind(dst);
+    if (!ks) return false;
+    if (ks !== kd) { alert(I18N.T(kd ? 'Custom EQ pages always come before blank pages, so these two cannot swap places.' : 'The first four pages stay where they are.')); return false; }
+    if (ks === 'blank') {
+      const a = blankPages.indexOf(src), b = blankPages.indexOf(dst);
+      blankPages.splice(a, 1); blankPages.splice(b, 0, src);
+    } else {
+      const order = [...new Set(ceqs.map(c => c.page).filter(Boolean))], after = order.indexOf(src) < order.indexOf(dst);
+      const cur = ceqs[ceqActive], mine = ceqs.filter(c => c.page === src), rest = ceqs.filter(c => c.page !== src);
+      const idx = rest.map((c, i) => c.page === dst ? i : -1).filter(i => i >= 0);
+      rest.splice(after ? idx[idx.length - 1] + 1 : idx[0], 0, ...mine);
+      ceqs = rest; ceqActive = Math.max(0, ceqs.indexOf(cur));
+    }
+    gotoPage = src;
+    commit();
+    return true;
+  }
+  function deletePage(key) {
+    const kind = pageKind(key);
+    if (!kind) return;
+    if (kind === 'blank') {
+      const lay = (layouts || []).find(l => l.key === key), m = moves[key] || {};
+      if (((lay && lay.kept) || (m.__paste || []).length) && !confirm(I18N.T('Delete the page "' + (pageNames[key] || key) + '" and everything on it? (Undo brings it back)'))) return;
+      blankPages = blankPages.filter(b => b !== key);
+    } else {
+      const n = ceqs.filter(c => c.page === key).length;
+      if (!confirm(I18N.T('Delete the page "' + key + '" and its ' + n + ' custom EQ group(s)? (Undo brings them back)'))) return;
+      const cur = ceqs[ceqActive];
+      ceqs = ceqs.filter(c => c.page !== key); ceqActive = Math.max(0, ceqs.indexOf(cur));
+      ceqCollapsed.delete(key);
+    }
+    delete moves[key]; delete pageNames[key];
+    commit();
+  }
   // 新分頁的名字不能跟內建四頁同名（頁面 key 會撞，位移套到錯的頁）
   function askPageName(q) {
     for (;;) {
@@ -3905,7 +3963,7 @@ else if (typeof exports === 'object'){
       if (!on.length) continue;
       if (on.length === sy.channels.length) { parts.push({ short: sy.name, long: sy.name }); continue; }
       const sides = strings(sy).map(s => ({ side: s.side, rs: ranges(s.chs.map((c, i) => ce.keys.has(c.key) ? i : -1).filter(i => i >= 0)), chs: s.chs })).filter(x => x.rs.length);
-      const txt = x => x.rs.map(([a, b]) => short(x.chs[a]) + (b > a ? '-' + short(x.chs[b]) : '')).join(',');
+      const txt = x => x.rs.map(([a, b]) => b > a ? firstNum(x.chs[a]) + '-' + lastNum(x.chs[b]) : short(x.chs[a])).join(',');
       const L = sides.find(x => x.side === 'L'), R = sides.find(x => x.side === 'R');
       if (L && R && sides.length === 2 && txt(L) === txt(R)) parts.push({ short: sy.name + ' ' + txt(L), long: sy.name + ' ' + txt(L) + ' L/R' });
       else parts.push({ short: sy.name + ' ' + sides.map(x => x.side + ' ' + txt(x)).join(' '), long: sy.name + ' ' + sides.map(x => x.side + ' ' + txt(x)).join(', ') });
@@ -3978,16 +4036,24 @@ else if (typeof exports === 'object'){
       if (pgName === '' && !members.length && !ceqs.length) continue;
       const sec = document.createElement('div');
       sec.className = 'psec' + (ceqCollapsed.has(pgName) ? ' closed' : '');
-      sec.innerHTML = '<div class="psech"><span class="sytoggle">' + (ceqCollapsed.has(pgName) ? '▸' : '▾') + '</span><b>' +
+      sec.innerHTML = '<div class="psech">' + (pgName ? '<span class="grip" title="Drag to change the page order">⠿</span>' : '') + '<span class="sytoggle">' + (ceqCollapsed.has(pgName) ? '▸' : '▾') + '</span><b>' +
         (pgName ? 'Page: ' + esc(pgName) : 'EQ page') + '</b><span class="hint">' + (pgName ? 'own page · stacked top to bottom, one column per array' : 'with the system EQs') +
-        '</span><span class="sycount">' + members.length + '</span></div>';
+        '</span><span class="sycount">' + members.length + '</span>' + (pgName ? '<button class="small ghost pdel" title="Delete this page and its groups">✕</button>' : '') + '</div>';
       const head = sec.firstChild;
+      if (pgName) {
+        head.draggable = true;
+        head.ondragstart = e => { e.dataTransfer.setData('text/x-myautor1-page', pgName); e.dataTransfer.setData('text/plain', 'page'); e.dataTransfer.effectAllowed = 'move'; };
+        head.querySelector('.pdel').onclick = e => { e.stopPropagation(); deletePage(pgName); };
+      }
       head.onclick = () => { ceqCollapsed.has(pgName) ? ceqCollapsed.delete(pgName) : ceqCollapsed.add(pgName); renderCustom(); };
       // 拖到段落標題 = 放到這一頁的最後
       head.ondragover = e => { e.preventDefault(); head.classList.add('dragover'); };
       head.ondragleave = () => head.classList.remove('dragover');
       head.ondrop = e => {
         e.preventDefault(); head.classList.remove('dragover');
+        // 拖的是另一個分頁的標題＝調分頁順序
+        const pg = e.dataTransfer.getData('text/x-myautor1-page');
+        if (pg) { if (pgName) movePage(pg, pgName); return; }
         const from = +e.dataTransfer.getData('text/plain'); if (isNaN(from)) return;
         const last = members.length ? members[members.length - 1][1] + 1 : ceqs.length;
         moveTo(from, last, pgName);
@@ -4127,7 +4193,8 @@ else if (typeof exports === 'object'){
           paint();
           const others = (member.get(c.key) || []);
           chip.title = c.label + ' · ' + c.name + ' · ' + c.amp + (others.length ? '\nIn: ' + others.map(g => g.name).join(', ') : '');
-          chip.innerHTML = esc(short(c)) + (others.length ? dots(others) : '');
+          chip.innerHTML = esc(chipText(c)) + (others.length ? dots(others) : '');
+          if (nums(c) && chipText(c).length > 4) { chip.style.fontSize = '10px'; chip.style.letterSpacing = '-.5px'; }
           // 按下：⇧ 點勾一段；一般按下開始拖曳勾選
           chip.onpointerdown = e => {
             e.preventDefault();
@@ -4174,11 +4241,11 @@ else if (typeof exports === 'object'){
     splitPage = ownPage;
     ceqs = ceqs.filter(x => x.split !== sy.name);
     const st = strings(sy), L = st.find(x => x.side === 'L'), R = st.find(x => x.side === 'R');
-    const num = (c, i) => { const m = /(\d+)\s*[LRC]?\s*$/.exec(c.label); return m ? m[1].padStart(2, '0') : String(i + 1).padStart(2, '0'); };
+    const numAt = (c, i, f) => nums(c) ? f(c) : String(i + 1).padStart(2, '0');
     // own page：這個系統的分區放進使用者取名的分頁，一欄由上往下，跟陣列順序一樣
     const add = (name, chs) => ceqs.push(Object.assign(newGroup(name, chs.map(c => c.key)), { auto: false, split: sy.name, page: ownPage }));
     const chunks = list => { const out = []; for (let i = 0; i < list.length; i += n) out.push([i, list.slice(i, i + n)]); return out; };
-    const label = (list, i, part, suffix) => sy.name + ' ' + num(part[0], i) + (part.length > 1 ? '-' + num(part[part.length - 1], i + part.length - 1) : '') + (suffix || '');
+    const label = (list, i, part, suffix) => sy.name + ' ' + (part.length > 1 ? numAt(part[0], i, firstNum) + '-' + numAt(part[part.length - 1], i + part.length - 1, lastNum) : numAt(part[0], i, short)) + (suffix || '');
     if (L && R) {
       chunks(L.chs).forEach(([i, part]) => add(label(L.chs, i, part), part.concat(R.chs.slice(i, i + n))));
       if (R.chs.length > L.chs.length) chunks(R.chs.slice(L.chs.length)).forEach(([i, part]) => add(label(R.chs, L.chs.length + i, part, ' R'), part));
@@ -4342,15 +4409,7 @@ else if (typeof exports === 'object'){
     gotoPage = 'Page ' + n;
     autoRegen();
   };
-  $('pageDel').onclick = () => {
-    const lay = layouts && layouts[current];
-    if (!lay || !lay.blank) return;
-    const m = moves[lay.key] || {};
-    if ((lay.kept || (m.__paste || []).length) && !confirm(I18N.T('Delete the page "' + lay.name + '" and everything on it? (Undo brings it back)'))) return;
-    blankPages = blankPages.filter(b => b !== lay.key);
-    delete moves[lay.key]; delete pageNames[lay.key];
-    autoRegen();
-  };
+  $('pageDel').onclick = () => { const lay = layouts && layouts[current]; if (lay && (lay.blank || lay.custom)) deletePage(lay.key); };
   $('pageNameReset').onclick = () => { const lay = layouts && layouts[current]; if (lay) { delete pageNames[lay.key]; autoRegen(); } };
   $('optOutRouting').onchange = autoRegen;
   $('prefix').onchange = autoRegen;
@@ -4719,6 +4778,14 @@ else if (typeof exports === 'object'){
       b.textContent = lay.name + ' · ' + lay.zoom + '%';
       b.className = i === current ? 'on' : '';
       b.onclick = () => { current = i; renderTabs(); };
+      // 自己的分頁（Custom EQ 分頁、空白頁）可以拖到另一個分頁上調順序；內建四頁固定
+      if (lay.custom || lay.blank) {
+        b.draggable = true; b.title = I18N.T('Drag onto another page to change the order');
+        b.ondragstart = e => { e.dataTransfer.setData('text/x-myautor1-page', lay.key); e.dataTransfer.effectAllowed = 'move'; };
+      }
+      b.ondragover = e => { if ([...e.dataTransfer.types].includes('text/x-myautor1-page')) { e.preventDefault(); b.classList.add('dragover'); } };
+      b.ondragleave = () => b.classList.remove('dragover');
+      b.ondrop = e => { e.preventDefault(); b.classList.remove('dragover'); const k = e.dataTransfer.getData('text/x-myautor1-page'); if (k) movePage(k, lay.key); };
       box.appendChild(b);
     });
     $('imgTools').classList.toggle('hidden', current !== 0);
@@ -4726,7 +4793,7 @@ else if (typeof exports === 'object'){
     if (document.activeElement !== $('pageNameIn')) $('pageNameIn').value = cur.name;
     $('pageNameIn').placeholder = cur.def || '';
     $('pageNameReset').classList.toggle('hidden', !pageNames[cur.key]);
-    $('pageDel').classList.toggle('hidden', !cur.blank);
+    $('pageDel').classList.toggle('hidden', !(cur.blank || cur.custom));
     draw();
   }
 
