@@ -3345,6 +3345,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Fixes', '修正'], en: ['Renaming a page to a name another page already has is refused right away instead of ending in an error.', 'The speaker name tip no longer appears while you drag across boxes.'], zh: ['頁面改成跟別頁一樣的名字時當場提醒，不再變成錯誤。', '拖曳勾選喇叭格子時不再跳出名稱提示。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['Fixed: stepping R1 zoom up or down on an automatic page now starts from the zoom shown, not from 50%.'], zh: ['修正：自動縮放的頁按 R1 zoom 的加減，從目前顯示的數字起算，不再從 50% 開始。'] },
     { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['A blank page is now a full screen in size (at 70%), not just a title strip.'], zh: ['空白頁現在是一整個畫面大（70%），不再只有標題那一條。'] },
     { t: '2026-12-09', w: ['MAIN'], en: ['ArrayProcessing slot buttons: slots with no data are grey, so the ones in use stand out.'], zh: ['ArrayProcessing Slot 按鈕：沒有資料的 Slot 改成灰色，一眼看出哪幾格有用到。'] },
@@ -3753,7 +3754,8 @@ else if (typeof exports === 'object'){
     const hide = () => { on = null; tip.classList.add('hidden'); };
     document.addEventListener('mouseover', e => {
       const c = e.target.closest && e.target.closest('.chip[data-tip]');
-      if (!c) { if (on) hide(); return; }
+      // 按住滑鼠拖著勾選時不顯示：提示框會蓋住上面那一排格子（2026-12-09 自己測到）
+      if (!c || e.buttons) { if (on) hide(); return; }
       if (c === on) return;
       on = c;
       tip.innerHTML = '<b>' + esc(c.dataset.tip) + '</b>' + (c.dataset.tip2 ? '<span>' + esc(c.dataset.tip2) + '</span>' : '');
@@ -4562,7 +4564,14 @@ else if (typeof exports === 'object'){
       autoRegen();
       return;
     }
+    // 跟別頁同名：當場擋掉、改回原名。以前內建頁和空白頁會收下來，產生時才出錯、整個變成「錯誤」不能下載（2026-12-09 自己測到）
+    if (v && layouts.some(l => l !== lay && String(l.name).toLowerCase() === v.toLowerCase())) {
+      alert(I18N.T('Another page is already called "' + v + '". Pick a different name.'));
+      $('pageNameIn').value = lay.name;
+      return;
+    }
     if (v && v !== lay.def) pageNames[lay.key] = v; else delete pageNames[lay.key];
+    if (!v) $('pageNameIn').value = '';
     autoRegen();
   };
   $('pageAdd').onclick = () => {
