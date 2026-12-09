@@ -2364,7 +2364,9 @@ else if (typeof exports === 'object'){
   const SYSNAV_TAG = 'MyAutoR1|sysnav|';   // 我們放在 R1 系統分頁頂端的跳頁鈕（Controls.UniqueName，R1 存檔會保留）。後面接「頁 ID|第幾顆」：UniqueName 整個檔不能重複
   const PAGES = ['Main', 'Input', 'Output', 'EQ'];   // 導覽列順序 MAIN → INPUT → OUTPUT → EQ（OUTPUT 原本叫 Meters，2026-11-02 Chris 改名，跟 INPUT 成對）
   // 前綴留空：根群組 AUTO R1、頁面 MAIN／INPUT／OUTPUT／EQ（大寫，跟 AutoCreate 的系統分頁 Main 分得開）
-  const pageName = (o, key) => o.prefix ? o.prefix + ' ' + key : key.toUpperCase();
+  // 只有內建四頁轉大寫；自己取名的頁（Custom EQ 分頁、空白頁）照打的大小寫，不然「Main Each EQ2」會變「MAIN EACH EQ2」（2026-12-09 Chris）
+  const keyShown = key => PAGES.includes(key) ? key.toUpperCase() : key;
+  const pageName = (o, key) => o.prefix ? o.prefix + ' ' + key : keyShown(key);
   // 單獨改過名的頁（o.pageNames：頁面 key → 整個名字，不再冠前綴；2026-12-06 Chris）。沒改的照 pageName
   const customName = (o, key) => String((o.pageNames && o.pageNames[key]) || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60);
   // 我們做的頁：最上面導覽列（PosY 10）有一顆跳回自己的鈕。只看名字不夠——系統就叫 MAIN、EQ 時，
@@ -2592,7 +2594,7 @@ else if (typeof exports === 'object'){
         .concat([{ blk: 'logo', logo: true, Type: 14, PosX: 10, PosY: 46, Width: 38, Height: 38, MainColor: 1, SubColor: 1, LabelColor: 1, Flags: 38,
           TargetType: -1, TargetProperty: '' }])
         .concat(page.key === 'EQ' ? [] : [{ blk: 'title', Type: 11, PosX: 56, PosY: 40, Width: 400, Height: 50,
-          DisplayName: customName(o, page.key) || (o.prefix ? o.prefix + ' - ' + page.key : page.key.toUpperCase()), MainColor: THEME.title, TargetType: -1, TargetProperty: null, Font: FONT(40) }]);
+          DisplayName: customName(o, page.key) || (o.prefix ? o.prefix + ' - ' + page.key : keyShown(page.key)), MainColor: THEME.title, TargetType: -1, TargetProperty: null, Font: FONT(40) }]);
 
       ids.eqPage = pages[3].viewId;
       // 寬度上限 = 畫面寬 ÷ 縮放，超出就往下一排（三頁都不用左右捲）。
@@ -3255,6 +3257,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['Pages', 'Pages 分頁'], en: ['Fixed: with no prefix, pages you named yourself keep the capitalisation you typed.'], zh: ['修正：沒填字首時，自己取名的分頁不會再被轉成全部大寫。'] },
     { t: '2026-12-09', w: ['Menu', '⋯ 選單'], en: ['Chinese interface: the house preset is now simply called Preset.'], zh: ['中文介面：「公司預設」改叫 Preset。'] },
     { t: '2026-12-07', w: ['Preset / next station', 'Preset／換站'],
       en: ['Fixed: a page layout applied to a project with different systems no longer ends up with blocks on top of each other. Presets saved or exported before 2026-12-07 need to be saved again from their original project.'],
