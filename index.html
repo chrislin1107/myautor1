@@ -846,7 +846,7 @@ else if (typeof exports === 'object'){
       }).sort((a, b) => SIDES.indexOf(a.side) - SIDES.indexOf(b.side) || natural(a.name, b.name) ||
         a.device - b.device || a.channel - b.channel);
       return {
-        name: sys.name, order: sys.order, ap: sys.ap, apSlots: sys.ap ? apBySys.get(sys.name) || [] : [], channels,
+        name: sys.name, order: sys.order, ap: sys.ap, apSlots: sys.ap ? apBySys.get(sys.name) || [] : [], apKnown: tables.has('ArrayProcessingSlots'), channels,
         sides: SIDES.filter(s => channels.some(c => c.side === s)),
         hasTops: channels.some(c => !c.isSub), hasSubs: channels.some(c => c.isSub),
         models: [...new Set(channels.flatMap(c => c.models))],
@@ -1047,7 +1047,7 @@ else if (typeof exports === 'object'){
     fallback: 0,        // 主備訊號（Fallback）區塊：橘色，一眼看出是備份
     sub: 10,            // SUB 類
     families: [9, 4, 8, 11, 15, 3, 14],   // 其他類別輪流用（都是白字看得清楚的深色）
-    mute: 13, muteAll: 12, cut: 0, delay: 9, lm: 4, apSlot: 10, viewEq: 8,
+    mute: 13, muteAll: 12, cut: 0, delay: 9, lm: 4, apSlot: 10, apSlotEmpty: 17, viewEq: 8,
     nav: 17, navOn: 9, title: 19, note: 1,
   };
 
@@ -1885,7 +1885,9 @@ else if (typeof exports === 'object'){
           const y = 803 + Y + (s - 1) * 30;
           // 這個 slot 在 ArrayCalc 取了名字就顯示名字（L／R 兩邊名字不一樣時不猜，維持 Slot n）；太長會被按鈕切掉，只留前 15 個字
           const nm = [...new Set(((col.sys && col.sys.apSlots) || []).filter(a => a.slot === s).map(a => a.name).filter(Boolean))];
-          btn(26, y, 120, nm.length === 1 ? nm[0].slice(0, 15) : 'Slot ' + s, g, 'ArrayProcessing_Enable', THEME.apSlot, { LabelColor: 0, TargetRecord: s });
+          // 沒算過也沒取名的 slot 用灰色，一眼看出哪幾格有資料（Chris 2026-12-09）。檔案裡沒有 slot 表（舊版）時分不出來，全部照舊用藍色
+          const used = !(col.sys && col.sys.apKnown) || (col.sys.apSlots || []).some(a => a.slot === s);
+          btn(26, y, 120, nm.length === 1 ? nm[0].slice(0, 15) : 'Slot ' + s, g, 'ArrayProcessing_Enable', used ? THEME.apSlot : THEME.apSlotEmpty, { LabelColor: 0, TargetRecord: s });
           P({ Type: 11, PosX: x + 13, PosY: y + 3, Width: 80, Height: 14, DisplayName: String(s).padStart(2, '0'), MainColor: 19, TargetId: g });
         }
       }
@@ -3341,6 +3343,7 @@ else if (typeof exports === 'object'){
   // 版本號不動（小修正），Chris 說要進下一版才改 APP_VERSION。t＝發佈日期（台北，只到日；同一天的在畫面上收成一組，Chris 2026-12-06），w＝改的地方
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
+    { t: '2026-12-09', w: ['MAIN'], en: ['ArrayProcessing slot buttons: slots with no data are grey, so the ones in use stand out.'], zh: ['ArrayProcessing Slot 按鈕：沒有資料的 Slot 改成灰色，一眼看出哪幾格有用到。'] },
     { t: '2026-12-09', w: ['Undo', '復原'], en: ['Fixed: after applying settings from another file, one undo now takes it all back.'], zh: ['修正：套用別的檔的設定後，按一次復原就能完全退回。'] },
     { t: '2026-12-09', w: ['Manual', '使用手冊'], en: ['Added the new page options, page order and delete, and the Custom EQ box labels.'], zh: ['補上分頁的新選項、調順序與刪除、Custom EQ 格子的顯示方式。'] },
     { t: '2026-12-09', w: ['Fixes', '修正'],
