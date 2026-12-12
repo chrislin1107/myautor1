@@ -3517,7 +3517,7 @@ else if (typeof exports === 'object'){
       if (analysis) alert(I18N.T('Cannot read ' + file.name + ': ' + why));
       return;
     }
-    srcBytes = bytes; srcName = file.name.replace(/\.dbpr$/i, '').replace(/^(\d{8}_\d{6}_[a-z0-9]+_(AUTO|ORIG)_)+/, '') || 'project';   // 從上傳資料夾抓下來的檔：舊版加的前綴拿掉 analysis = a;
+    srcBytes = bytes; srcName = file.name.replace(/\.dbpr$/i, '').replace(/^(\d{8}_\d{6}_[a-z0-9]+_(AUTO|ORIG)_)+/, '') || 'project'; analysis = a;   // 從上傳資料夾抓下來的檔：舊版加的前綴拿掉
     sendCopy('original', file.name, bytes);
     resetProject();
     // 「系統名 01-02」「系統名 13-14 R」這種是快速分區建的：記回是哪個系統分的，之後重新分區才換得掉
