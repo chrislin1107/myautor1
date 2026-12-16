@@ -3113,7 +3113,7 @@ else if (typeof exports === 'object'){
     // 頂部、選單
     'Download': '下載', 'Download .dbpr': '下載 .dbpr', 'Open .dbpr…': '開啟 .dbpr…', 'new project': '新專案',
     'Use settings from…': '套用設定…', 'Use settings from': '套用設定：', 'This station differs from the last one. Choose what to bring over — anything unticked stays as it is in this file.': '這一站跟上一站不一樣。選要帶過來的項目，沒勾的維持這個檔案原本的樣子。',
-    'Page layout and groups': '版面與群組', 'Prefix, page names, moved / deleted blocks, blank pages, images, left-out systems and group members.': '字首、分頁名稱、移動／刪除的區塊、空白分頁、圖片、略過的系統、群組成員。',
+    'Page layout and groups': '版面與群組', 'Prefix, page names, moved / deleted blocks, blank pages, custom modules, images, left-out systems and group members.': '字首、分頁名稱、移動／刪除的區塊、空白分頁、自訂模塊、圖片、略過的系統、群組成員。',
     'Amp IDs and names': '後級 ID 和名稱', "This station's hardware": '這一站的硬體', 'overwrites what ArrayCalc set for this station': '會蓋掉這一站 ArrayCalc 的設定', 'Apply': '套用', "last station's _MyAuto.dbpr": '上一站的 _MyAuto.dbpr', 'User manual': '使用手冊',
     'Take prefix, left-out systems, group members, amp IDs/names/models, ArraySight, Custom EQ, images and page layout from another _MyAuto.dbpr (e.g. the last station) — matched by system and speaker names':
       '從另一個 _MyAuto.dbpr（例如上一站）帶入字首、略過的系統、群組成員、後級 ID／名稱／型號、ArraySight、Custom EQ、圖片與頁面排版 —— 依系統名稱和喇叭名稱對應',
@@ -3905,7 +3905,7 @@ else if (typeof exports === 'object'){
     let pick = { layout: true, ceq: true, ids: false, hw: false };
     if (nId || nModel || nAs) {
       pick = await pickCarry(file.name, [
-        { id: 'layout', on: true, title: 'Page layout and groups', detail: 'Prefix, page names, moved / deleted blocks, blank pages, images, left-out systems and group members.' },
+        { id: 'layout', on: true, title: 'Page layout and groups', detail: 'Prefix, page names, moved / deleted blocks, blank pages, custom modules, images, left-out systems and group members.' },
         tpl.customEq.length && { id: 'ceq', on: true, title: 'Custom EQ', detail: tpl.customEq.length + ' custom EQ(s).' },
         nId && { id: 'ids', on: false, title: 'Amp IDs and names', detail: nId + ' amp(s) would take the ID / name they had at the last station.' },
         (nModel || nAs) && { id: 'hw', on: false, title: 'This station\'s hardware', tag: 'overwrites what ArrayCalc set for this station',
@@ -4007,7 +4007,7 @@ else if (typeof exports === 'object'){
     const lab = keys => [...keys].map(k => label.get(k)).filter(Boolean);
     return { kind: 'MyAutoR1 preset', v: 1, app: APP_VERSION, saved: new Date().toISOString().slice(0, 10), from: srcName,
       prefix: $('prefix').value, skip: [...document.querySelectorAll('[data-sys]')].filter(c => !c.checked).map(c => c.dataset.sys),
-      pageOpts: Object.assign({ outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice(), ct: ctState(), zoom: Object.assign({}, pageZoom), ct: ctState() }, navState()),
+      pageOpts: Object.assign({ outputRouting: $('optOutRouting').checked, names: Object.assign({}, pageNames), blank: blankPages.slice(), zoom: Object.assign({}, pageZoom), ct: ctState() }, navState()),
       exclude: Object.fromEntries(Object.entries(exclude).map(([f, ks]) => [f, lab(ks)])),
       customEq: ceqs.map(c => ({ name: c.name, eq: c.eq, page: c.page || '', slot: c.slot || null, keys: lab(c.keys) })),
       images: images.map(im => ({ name: im.name, data: b64(im.data), x: im.x, y: im.y, w: im.w, h: im.h })),
