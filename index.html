@@ -144,6 +144,9 @@
   @media (min-width: 980px) { .ceqgrid { grid-template-columns: 320px minmax(0, 1fr); } }
   .ceqgrid > div:first-child { position: relative; }
   @media (min-width: 980px) { .ceqgrid > div:first-child > #ceqList { position: sticky; top: 8px; max-height: 80vh; overflow: auto; } }
+  /* 右邊的喇叭清單也有自己的捲軸（2026-12-16 使用者影片）：往下找 FF Side 時左邊的 + New group 不會跟著捲走；類別按鈕列固定在上面 */
+  @media (min-width: 980px) { .ceqgrid > div:last-child > #ceqTree { position: sticky; top: 8px; max-height: 80vh; overflow: auto; }
+    #ceqTree > .fambar { position: sticky; top: 0; z-index: 2; background: var(--panel); padding-bottom: 6px; } }
   .gcard { display: grid; grid-template-columns: 14px 10px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; background: var(--panel2);
     border: 1px solid transparent; border-radius: 6px; padding: 7px 8px; margin-bottom: 6px; cursor: pointer; }
   .gcard.active { border-color: var(--accent); background: var(--selbg); }
@@ -3607,8 +3610,10 @@ else if (typeof exports === 'object'){
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
     { t: '2026-12-16', w: ['Custom EQ & Groups', 'Custom EQ 與群組'],
-      en: ['Rename a page right on its header: click ✎ or double-click the name.'],
-      zh: ['分頁可以直接在標題改名：按 ✎ 或雙擊頁名。'] },
+      en: ['Rename a page right on its header: click ✎ or double-click the name.',
+        'The speaker list on the right scrolls on its own, so + New group stays in view.'],
+      zh: ['分頁可以直接在標題改名：按 ✎ 或雙擊頁名。',
+        '右邊的喇叭清單有自己的捲軸，往下找喇叭時左邊的 + New group 不會跟著捲走。'] },
     { t: '2026-12-16', w: ['MAIN page', 'MAIN 頁'],
       en: ['ArraySight now sits above its own array column.',
         'New "+ Custom module": a column for any group (e.g. your FF ALL or a Custom EQ group). Pick the group, tick what it shows, Add. It goes below the columns, so the layout stays the same.',
@@ -4601,7 +4606,8 @@ else if (typeof exports === 'object'){
     }
 
     // ---- 右：類別按鈕＋喇叭樹 ----
-    const tree = $('ceqTree'); tree.innerHTML = '';
+    const tree = $('ceqTree'), keepTree = tree.scrollTop; tree.innerHTML = '';
+    queueMicrotask(() => { tree.scrollTop = keepTree; });   // 重畫後留在原來捲到的地方
     const sel = active ? active.keys : new Set();
     const accent = active ? active.color : '#00699b';
     const open = new Set(JSON.parse(tree.dataset.open || '[]'));
