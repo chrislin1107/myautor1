@@ -460,6 +460,7 @@
           <button id="copyBlk" class="small tool" title="Copy the selected blocks (⌘C)">Copy</button>
           <button id="pasteBlk" class="small tool" title="Paste the copied blocks onto this page (⌘V) — works across pages">Paste</button>
           <button id="delBlk" class="small tool" title="Remove the selected blocks from this page (Delete) — ⌘Z undoes">Delete</button>
+          <button id="restoreBlk" class="small tool" title="Bring back blocks you removed from this page">Restore…</button>
           <button id="undoBtn" class="small ghost" title="Undo (⌘Z)">↶</button>
           <button id="redoBtn" class="small ghost" title="Redo (⇧⌘Z)">↷</button>
         </div>
@@ -519,7 +520,13 @@
   <div class="row"><b style="font-size:15px;flex:1"><span>Module</span>: <span id="ctOptName" data-noi18n></span></b><button id="ctOptClose" class="small ghost">Close</button></div>
   <p style="margin:6px 0 8px;font-size:13px;color:var(--dim)">Tick what this module shows. Unticked rows are left out and the module gets shorter.</p>
   <div id="ctOptRows" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px"></div>
-  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px"><button id="ctOptDel" class="ghost">Remove module</button><button id="ctOptDone">Done</button></div>
+  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px"><button id="ctOptDel" class="ghost">Remove module</button><span style="flex:1"></span><button id="ctOptCancel" class="ghost hidden">Cancel</button><button id="ctOptDone">Done</button><button id="ctOptAdd" class="hidden">Add</button></div>
+</div></div>
+<div id="restoreDlg" class="modal hidden"><div class="box" style="max-width:380px">
+  <div class="row"><b style="font-size:15px;flex:1">Removed blocks on this page</b><button id="restoreClose" class="small ghost">Close</button></div>
+  <p style="margin:6px 0 8px;font-size:13px;color:var(--dim)">Click a block to bring it back where it was. If something now sits there, drag one of them aside.</p>
+  <div id="restoreRows" data-noi18n></div>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button id="restoreAll">Restore all</button></div>
 </div></div>
 <div id="logDlg" class="modal hidden"><div class="box" style="max-width:560px">
   <div class="row"><b style="font-size:15px;flex:1">Update log <span id="logVer" data-noi18n style="font-weight:400;color:var(--dim)"></span></b><button id="logClose" class="small ghost">Close</button></div>
@@ -2052,9 +2059,12 @@ else if (typeof exports === 'object'){
     // 自訂欄（使用者選的群組，例如自己建的 FF ALL）：一個群組裡每顆的 Level、Delay 本來就不一樣，所以都用 relative（跟地面 SUB 一樣）。
     // 群組沒有單一通道可以接表頭，不放表頭；Mute／CUT／Del.／LM 直接接那個群組
     // 每個模塊自己勾要哪些功能（t.parts，Chris 2026-12-16）：沒勾的那一列整列拿掉，下面的往上補，外框跟著變矮
+    // 自訂模塊排在所有系統欄下面另起一列（Chris 2026-12-16：往下排、不能壓縮原本的空間）：系統欄先排好不動，
+    // 模塊接在最下面；MAIN 一頁看完的縮放也不算模塊（generate 裡照 blk 'ctN' 排除），原本的排版和縮放都不變，在 R1 往下捲看得到
+    const ctSegs = [];
     (ids.customTargets || []).forEach((t, i) => {
       const blk = 'ct' + i, seg = { ctls: [], h: 0 }, on = new Set(t.parts);
-      segs.push(seg);
+      ctSegs.push(seg);
       const P = c => { c = Object.assign({ blk, TargetRecord: 0 }, c); seg.ctls.push(c); out.push(c); return c; };
       const x = X0, g = t.id;
       const btn = (dx, y, w, label, prop, color) => P({ Type: 4, PosX: x + dx, PosY: Y0 + y, Width: w, Height: 24, DisplayName: label, Flags: 262,
@@ -2092,6 +2102,11 @@ else if (typeof exports === 'object'){
       fr.Height = seg.h = y + 22;
     });
     const f = flow(segs, X0, Y0, STEP, 160, maxRight, 10);
+    if (ctSegs.length) {
+      const fc = flow(ctSegs, X0, Y0, STEP, 160, maxRight, 10), dy = f.bottom + 30 - Y0;
+      ctSegs.forEach(seg => seg.ctls.forEach(c => { c.PosY += dy; }));
+      return { controls: out, right: Math.max(f.right, fc.right) };
+    }
     return { controls: out, right: f.right };
   }
 
@@ -2867,7 +2882,8 @@ else if (typeof exports === 'object'){
         for (let z = start; z >= (fitHeight ? o.minZoom : start); z--) {
           const r = builders[i](Math.floor(vw * 100 / z), fitHeight ? Math.floor(vh * 100 / z) - 30 : Infinity);
           applyMoves(p.key, r.controls, o.moves);
-          const h = Math.max(...r.controls.map(c => c.PosY + c.Height)) + 30;
+          // MAIN 的自訂模塊（blk ctN）排在最下面、往下捲看，不算進一頁看完的高度（不然加一個模塊整頁就縮小）
+          const h = Math.max(...r.controls.filter(c => !(i === 0 && /^ct\d/.test(c.blk || ''))).map(c => c.PosY + c.Height)) + 30;
           Object.assign(p, { controls: r.controls, right: r.right, zoom: z, zoomSet: !!set, fits: h <= vh * 100 / z });
           if (p.fits) break;
         }
@@ -3183,7 +3199,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', '+ Custom module': '＋ 自訂模塊', 'Not available: this group covers only part of an ArrayProcessing array. With AP on, single channels can only change Mute and EQ.': '不能用：這個群組只包含 AP 陣列的一部分。AP 開著時，個別聲道只能改 Mute 和 EQ。', 'This group is not in this file.': '這個檔裡沒有這個群組。', 'Not available: this group has subs, and subs have no CPL.': '不能用：這個群組裡有 SUB，SUB 沒有 CPL。', 'Not available: this group mixes SL-series and other speakers, which use different CPL controls.': '不能用：這個群組裡 SL 系列和其他喇叭混在一起，兩種的 CPL 控制不一樣。', 'Not available: none of these speakers are in the ArrayCalc systems, so the model is unknown.': '不能用：這些喇叭都不在 ArrayCalc 的系統裡，不知道型號。', 'SL series: CPL coupling knob': 'SL 系列：CPL 耦合旋鈕', 'CPL value, 0 to −9 dB': 'CPL 數值，0 到 −9 dB', 'Module': '模塊', 'Tick what this module shows. Unticked rows are left out and the module gets shorter.': '勾選這個模塊要顯示的功能。沒勾的那一列會拿掉，模塊跟著變矮。', 'Remove module': '拿掉這個模塊', 'Done': '完成', 'Delay on (Del.)': 'Delay 開關（Del.）', 'LoadMatch (LM)': 'LoadMatch（LM）', 'Level (relative)': 'Level（相對）', 'Delay (relative)': 'Delay（相對）', 'Click to choose what this module shows, or remove it': '按一下選擇這個模塊要顯示什麼，或拿掉它', 'Add a column to MAIN that controls a group you made in R1 (for example FF ALL): Mute, CUT, Delay on, LoadMatch, and relative Level and Delay.': '在 MAIN 加一欄，控制你在 R1 自己建的群組（例如 FF ALL）：Mute、CUT、Delay 開關、LoadMatch，以及相對的 Level 和 Delay。', 'Custom module: pick a group': '自訂模塊：選一個群組', "Groups in this file's R1 group tree, and the groups you made in Custom EQ. Level and Delay on the module are relative: each speaker keeps its own offset.": '這個檔 R1 群組樹裡的群組，以及你在 Custom EQ 做的組。模塊上的 Level 和 Delay 是相對值，每顆喇叭原本的差距會保留。', 'Search': '搜尋', 'not in this file': '這個檔裡沒有這個群組', 'Click to remove this module': '按一下拿掉這個模塊', 'No group matches.': '沒有符合的群組。', 'This file has no groups yet. Make them in R1, or run AutoCreate first.': '這個檔還沒有群組。先在 R1 建，或先按 AutoCreate。', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'In page buttons': '放進跳頁按鈕列', "Tick to put this page in the row of page buttons at the top of every page. Unticked, it is still reachable from R1's own page tabs.": '勾選後，這一頁會出現在每頁最上面那排跳頁按鈕；沒勾還是可以從 R1 自己的分頁列進去。', 'Tick all': '全部勾選', 'Untick all': '全部取消', 'Put all of your own pages in the row of page buttons': '自己的分頁全部放進跳頁按鈕列', 'Take all of your own pages out of the row of page buttons': '自己的分頁全部不放進跳頁按鈕列', 'R1 zoom': 'R1 縮放', 'Auto zoom': '自動縮放', 'Back to automatic zoom': '回到自動縮放', 'Zoom of this page in R1, 50–200%. Leave it empty for automatic.': '這一頁在 R1 裡的縮放，50–200%。留空＝自動。', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', '+ Custom module': '＋ 自訂模塊', 'Restore…': '拉回…', 'Bring back blocks you removed from this page': '把這一頁刪掉的區塊拉回來', 'Removed blocks on this page': '這一頁刪掉的區塊', 'Click a block to bring it back where it was. If something now sits there, drag one of them aside.': '點一個區塊就會回到原本的位置。如果那裡現在有別的東西，把其中一個拖開就好。', 'Restore all': '全部拉回', 'Add': '新增', 'Module added below the columns on MAIN — scroll down to see it': '模塊加在 MAIN 所有欄位的下面，往下捲就看得到', 'Not available: this group covers only part of an ArrayProcessing array. With AP on, single channels can only change Mute and EQ.': '不能用：這個群組只包含 AP 陣列的一部分。AP 開著時，個別聲道只能改 Mute 和 EQ。', 'This group is not in this file.': '這個檔裡沒有這個群組。', 'Not available: this group has subs, and subs have no CPL.': '不能用：這個群組裡有 SUB，SUB 沒有 CPL。', 'Not available: this group mixes SL-series and other speakers, which use different CPL controls.': '不能用：這個群組裡 SL 系列和其他喇叭混在一起，兩種的 CPL 控制不一樣。', 'Not available: none of these speakers are in the ArrayCalc systems, so the model is unknown.': '不能用：這些喇叭都不在 ArrayCalc 的系統裡，不知道型號。', 'SL series: CPL coupling knob': 'SL 系列：CPL 耦合旋鈕', 'CPL value, 0 to −9 dB': 'CPL 數值，0 到 −9 dB', 'Module': '模塊', 'Tick what this module shows. Unticked rows are left out and the module gets shorter.': '勾選這個模塊要顯示的功能。沒勾的那一列會拿掉，模塊跟著變矮。', 'Remove module': '拿掉這個模塊', 'Done': '完成', 'Delay on (Del.)': 'Delay 開關（Del.）', 'LoadMatch (LM)': 'LoadMatch（LM）', 'Level (relative)': 'Level（相對）', 'Delay (relative)': 'Delay（相對）', 'Click to choose what this module shows, or remove it': '按一下選擇這個模塊要顯示什麼，或拿掉它', 'Add a column to MAIN that controls a group you made in R1 (for example FF ALL): Mute, CUT, Delay on, LoadMatch, and relative Level and Delay.': '在 MAIN 加一欄，控制你在 R1 自己建的群組（例如 FF ALL）：Mute、CUT、Delay 開關、LoadMatch，以及相對的 Level 和 Delay。', 'Custom module: pick a group': '自訂模塊：選一個群組', "Groups in this file's R1 group tree, and the groups you made in Custom EQ. Level and Delay on the module are relative: each speaker keeps its own offset.": '這個檔 R1 群組樹裡的群組，以及你在 Custom EQ 做的組。模塊上的 Level 和 Delay 是相對值，每顆喇叭原本的差距會保留。', 'Search': '搜尋', 'not in this file': '這個檔裡沒有這個群組', 'Click to remove this module': '按一下拿掉這個模塊', 'No group matches.': '沒有符合的群組。', 'This file has no groups yet. Make them in R1, or run AutoCreate first.': '這個檔還沒有群組。先在 R1 建，或先按 AutoCreate。', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'In page buttons': '放進跳頁按鈕列', "Tick to put this page in the row of page buttons at the top of every page. Unticked, it is still reachable from R1's own page tabs.": '勾選後，這一頁會出現在每頁最上面那排跳頁按鈕；沒勾還是可以從 R1 自己的分頁列進去。', 'Tick all': '全部勾選', 'Untick all': '全部取消', 'Put all of your own pages in the row of page buttons': '自己的分頁全部放進跳頁按鈕列', 'Take all of your own pages out of the row of page buttons': '自己的分頁全部不放進跳頁按鈕列', 'R1 zoom': 'R1 縮放', 'Auto zoom': '自動縮放', 'Back to automatic zoom': '回到自動縮放', 'Zoom of this page in R1, 50–200%. Leave it empty for automatic.': '這一頁在 R1 裡的縮放，50–200%。留空＝自動。', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -3306,7 +3322,7 @@ else if (typeof exports === 'object'){
     [/^(\d+) EQs? selected — drag one or use arrow keys to move them together · Esc clear$/, (m, k) => '選了 ' + k + ' 張 EQ —— 拖其中一張或按方向鍵，整組一起移 · Esc 取消'],
     [/^(\d+) blocks? selected — drag or arrow keys \(⇧ = 50\) · ⌘C copy · Delete remove · Esc clear$/, (m, k) => '選了 ' + k + ' 個區塊 —— 拖曳或方向鍵移動（⇧ 為 50）· ⌘C 複製 · Delete 移除 · Esc 取消'],
     [/^(\d+) blocks? copied — open another page and press ⌘V \(or Paste\)$/, (m, k) => '已複製 ' + k + ' 個區塊 —— 到其他頁按 ⌘V（或「貼上」）'],
-    [/^(\d+) blocks? removed — ⌘Z to undo, Reset layout to restore the page$/, (m, k) => '已移除 ' + k + ' 個區塊 —— ⌘Z 復原，「還原排版」可還原整頁'],
+    [/^(\d+) blocks? removed — ⌘Z to undo, or Restore… to bring it back later$/, (m, k) => '已移除 ' + k + ' 個區塊 —— ⌘Z 復原，之後也可以按「拉回…」找回來'],
     [/^Drop to swap with these (\d+) blocks$/, (m, k) => '放開即與這 ' + k + ' 個區塊交換'],
     // 滑鼠提示
     [/^Opens page: (.*)$/, (m, p) => '跳到頁面：' + p],
@@ -3576,9 +3592,9 @@ else if (typeof exports === 'object'){
   const CHANGELOG = [
     { t: '2026-12-16', w: ['MAIN page', 'MAIN 頁'],
       en: ['Each ArraySight is now shown above its own array column (it used to be one row in device order that did not line up with the columns). ArraySights not linked to any array are left out.',
-        'New "+ Custom module": add a column that controls any group in the file, e.g. an FF ALL group you made in R1, or a group from Custom EQ. Tick what it shows: Mute, CUT, Delay on, LoadMatch, relative Level and Delay, and CPL where the speakers in the group allow it. Groups covering only part of an AP array get no Level.'],
+        'New "+ Custom module": add a column that controls any group in the file, e.g. an FF ALL group you made in R1, or a group from Custom EQ. Tick what it shows: Mute, CUT, Delay on, LoadMatch, relative Level and Delay, and CPL where the speakers in the group allow it. Groups covering only part of an AP array get no Level. Pick a group, tick what you want, then Add; new modules go below all columns, so the original layout and zoom stay the same.', 'Blocks removed from a page can be brought back with Restore….'],
       zh: ['ArraySight 改成放在各自陣列那一欄的正上方（以前照設備順序排成一排，跟欄位對不上）。沒接到任何陣列的 ArraySight 不再顯示。',
-        '新增「＋ 自訂模塊」：在 MAIN 加一欄控制檔裡任一個群組，例如你在 R1 自己建的 FF ALL，或 Custom EQ 裡做的組。可以勾選要顯示的功能：Mute、CUT、Delay 開關、LoadMatch、相對的 Level 和 Delay，群組裡的喇叭適用時也可以勾 CPL。只包含 AP 陣列一部分的組不能放 Level。'] },
+        '新增「＋ 自訂模塊」：在 MAIN 加一欄控制檔裡任一個群組，例如你在 R1 自己建的 FF ALL，或 Custom EQ 裡做的組。可以勾選要顯示的功能：Mute、CUT、Delay 開關、LoadMatch、相對的 Level 和 Delay，群組裡的喇叭適用時也可以勾 CPL。只包含 AP 陣列一部分的組不能放 Level。選好群組、勾好要的功能再按「新增」；新模塊排在所有欄位下面，原本的排版和縮放不變。', '頁面上刪掉的區塊可以按「拉回…」找回來。'] },
     { t: '2026-12-12', w: ['V1.5'],
       en: ['Version number is now 1.5. It covers everything listed below since V1.4, plus these fixes:',
         'Narrow screens and phones: Clear and the language switch are in the ⋯ menu, and the menu stays on screen.',
@@ -4925,15 +4941,20 @@ else if (typeof exports === 'object'){
       b.innerHTML = '<span></span><span style="color:var(--dim)"></span>';
       b.firstChild.textContent = g.label; b.lastChild.textContent = g.channels + ' ch' + (on ? ' · ✓' : '');
       b.disabled = on;
-      b.onclick = () => { customTargets.push({ path: g.path.slice(), label: g.path[g.path.length - 1], parts: CT_DEFAULT.slice(), ceq: g.ceq ? 1 : 0 }); $('ctDlg').classList.add('hidden'); autoRegen(); };
+      b.onclick = () => { $('ctDlg').classList.add('hidden'); ctOpts(-1, { path: g.path.slice(), label: g.path[g.path.length - 1], parts: CT_DEFAULT.slice(), ceq: g.ceq ? 1 : 0 }); };
       box.appendChild(b);
     }
   }
   // 模塊的勾選視窗：勾一下就重新產生（⌘Z 可以退）；拿掉整個模塊也在這裡
-  let ctOptAt = -1;
-  function ctOpts(i) {
-    ctOptAt = i;
-    const t = customTargets[i], box = $('ctOptRows');
+  // 勾選視窗兩種用法（Chris 2026-12-16：選完群組直接選要哪些功能再新增）：
+  //   新增（i = -1，t＝還沒加的模塊）：勾選只改這份草稿，按「新增」才加進去重新產生；
+  //   修改（i＝第幾個）：勾一下就重新產生（⌘Z 可以退），「拿掉這個模塊」在這裡
+  let ctOptAt = -1, ctDraft = null;
+  function ctOpts(i, draft) {
+    ctOptAt = i; ctDraft = i < 0 ? draft : null;
+    const t = i < 0 ? draft : customTargets[i], box = $('ctOptRows'), adding = i < 0;
+    ['ctOptCancel', 'ctOptAdd'].forEach(id => $(id).classList.toggle('hidden', !adding));
+    ['ctOptDel', 'ctOptDone'].forEach(id => $(id).classList.toggle('hidden', adding));
     $('ctOptName').textContent = t.label || t.path[t.path.length - 1];
     box.textContent = '';
     for (const [k, name] of CT_PARTS) {
@@ -4956,15 +4977,20 @@ else if (typeof exports === 'object'){
             : 'Not available: none of these speakers are in the ArrayCalc systems, so the model is unknown.');
         } else l.title = I18N.T(ck.kind === 'sl' ? 'SL series: CPL coupling knob' : 'CPL value, 0 to −9 dB');
       }
-      c.onchange = () => { const cur = customTargets[ctOptAt]; if (!cur) return;
-        cur.parts = CT_PARTS.map(p => p[0]).filter(x => box.querySelector('[data-ct="' + x + '"]').checked); autoRegen(); };
+      c.onchange = () => { const cur = ctDraft || customTargets[ctOptAt]; if (!cur) return;
+        cur.parts = CT_PARTS.map(p => p[0]).filter(x => box.querySelector('[data-ct="' + x + '"]').checked); if (!ctDraft) autoRegen(); };
       l.append(c, document.createTextNode(I18N.T(name)));
       if ((k === 'cpl' || k === 'level') && c.disabled) { const w = document.createElement('span'); w.className = 'hint'; w.style.cssText = 'font-size:11px'; w.textContent = l.title; l.style.gridColumn = '1 / -1'; l.appendChild(w); }
       box.appendChild(l);
     }
+    // 新增時，原本就不能勾的（部分 AP 的 Level、不適用的 CPL）不要算進草稿
+    if (adding) t.parts = CT_PARTS.map(p => p[0]).filter(x => box.querySelector('[data-ct="' + x + '"]').checked);
     $('ctOptDlg').classList.remove('hidden');
   }
-  const ctOptHide = () => $('ctOptDlg').classList.add('hidden');
+  const ctOptHide = () => { $('ctOptDlg').classList.add('hidden'); ctDraft = null; };
+  $('ctOptCancel').onclick = ctOptHide;
+  $('ctOptAdd').onclick = () => { if (!ctDraft) return; customTargets.push(ctDraft); ctOptHide(); autoRegen();
+    layoutMsg(I18N.T('Module added below the columns on MAIN — scroll down to see it'), true); };
   $('ctOptClose').onclick = ctOptHide; $('ctOptDone').onclick = ctOptHide;
   $('ctOptDlg').onclick = e => { if (e.target === $('ctOptDlg')) ctOptHide(); };
   $('ctOptDel').onclick = () => { if (ctOptAt >= 0) { customTargets.splice(ctOptAt, 1); ctOptAt = -1; ctOptHide(); autoRegen(); } };
@@ -5789,6 +5815,7 @@ else if (typeof exports === 'object'){
     $('copyBlk').disabled = $('delBlk').disabled = !lay || !sel.size;
     $('pasteBlk').disabled = !lay || !clip;
     $('redoBtn').disabled = !future.length; $('undoBtn').disabled = !hist.length;
+    $('restoreBlk').disabled = !lay || !((moves[lay.key] || {}).__del || []).length;
     $('resetLayout').disabled = !lay || (!moves[lay.key] && !(custom && ceqs.some(c => (c.page || '') === lay.key && c.slot)));
   }
   const layoutMsg = (t, ok) => { $('layoutMsg').style.color = ok ? 'var(--ok)' : '#ff8a8a'; $('layoutMsg').textContent = t; };
@@ -5877,8 +5904,26 @@ else if (typeof exports === 'object'){
     if (del.length) m.__del = [...new Set((m.__del || []).concat(del))];
     const n = sel.size;
     sel.clear(); run();
-    layoutMsg(n + ' block' + (n > 1 ? 's' : '') + ' removed — ⌘Z to undo, Reset layout to restore the page', true);
+    layoutMsg(n + ' block' + (n > 1 ? 's' : '') + ' removed — ⌘Z to undo, or Restore… to bring it back later', true);
   }
+  // 拉回刪掉的區塊（Chris 2026-12-16：模組刪掉後要能再拉回頁面）：列出這一頁 __del 裡的區塊，點一個拿掉那筆記號，區塊回到原本的位置
+  // （拖過的話是拖過的位置）。區塊 key 是「標題#第幾個」，顯示時去掉 #0
+  function restoreRows() {
+    const lay = layouts && layouts[current], m = lay && moves[lay.key], box = $('restoreRows'), del = (m && m.__del) || [];
+    box.textContent = '';
+    if (!del.length) { $('restoreDlg').classList.add('hidden'); return; }
+    del.forEach(k => {
+      const b = document.createElement('button');
+      b.className = 'ghost'; b.style.cssText = 'display:block;width:100%;text-align:left;margin:2px 0';
+      b.textContent = k.replace(/#0$/, '').replace(/#(\d+)$/, (x, n) => ' (' + (+n + 1) + ')');
+      b.onclick = () => { m.__del = m.__del.filter(x => x !== k); if (!m.__del.length) delete m.__del; run(); restoreRows(); };
+      box.appendChild(b);
+    });
+  }
+  $('restoreBlk').onclick = () => { restoreRows(); $('restoreDlg').classList.remove('hidden'); };
+  $('restoreAll').onclick = () => { const lay = layouts && layouts[current], m = lay && moves[lay.key]; if (m) { delete m.__del; run(); } $('restoreDlg').classList.add('hidden'); };
+  $('restoreClose').onclick = () => $('restoreDlg').classList.add('hidden');
+  $('restoreDlg').onclick = e => { if (e.target === $('restoreDlg')) $('restoreDlg').classList.add('hidden'); };
   $('copyBlk').onclick = copyBlocks;
   $('undoBtn').onclick = () => undoRedo(false);
   $('redoBtn').onclick = () => undoRedo(true);
