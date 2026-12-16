@@ -3611,9 +3611,11 @@ else if (typeof exports === 'object'){
   const CHANGELOG = [
     { t: '2026-12-16', w: ['Custom EQ & Groups', 'Custom EQ 與群組'],
       en: ['Rename a page right on its header: click ✎ or double-click the name.',
-        'The speaker list on the right scrolls on its own, so + New group stays in view.'],
+        'The speaker list on the right scrolls on its own, so + New group stays in view.',
+        'Fix: groups on a split system (e.g. Side L) were named "Side L L 01"; now "Side L 01".'],
       zh: ['分頁可以直接在標題改名：按 ✎ 或雙擊頁名。',
-        '右邊的喇叭清單有自己的捲軸，往下找喇叭時左邊的 + New group 不會跟著捲走。'] },
+        '右邊的喇叭清單有自己的捲軸，往下找喇叭時左邊的 + New group 不會跟著捲走。',
+        '修正：拆開的系統（例如 Side L）自動取名多一個 L（Side L L 01），現在是 Side L 01。'] },
     { t: '2026-12-16', w: ['MAIN page', 'MAIN 頁'],
       en: ['ArraySight now sits above its own array column.',
         'New "+ Custom module": a column for any group (e.g. your FF ALL or a Custom EQ group). Pick the group, tick what it shows, Add. It goes below the columns, so the layout stays the same.',
@@ -4442,8 +4444,10 @@ else if (typeof exports === 'object'){
       const sides = strings(sy).map(s => ({ side: s.side, rs: ranges(s.chs.map((c, i) => ce.keys.has(c.key) ? i : -1).filter(i => i >= 0)), chs: s.chs })).filter(x => x.rs.length);
       const txt = x => x.rs.map(([a, b]) => b > a ? firstNum(x.chs[a]) + '-' + lastNum(x.chs[b]) : short(x.chs[a])).join(',');
       const L = sides.find(x => x.side === 'L'), R = sides.find(x => x.side === 'R');
+      // 系統名稱本身已經是「… L」／「… R」（拆開的 Side L、Outside L）就不再加一次邊（2026-12-16 使用者影片：Side L L 01 → Side L 01）
+      const sd = x => new RegExp('\\s' + x.side + '$', 'i').test(sy.name) ? txt(x) : x.side + ' ' + txt(x);
       if (L && R && sides.length === 2 && txt(L) === txt(R)) parts.push({ short: sy.name + ' ' + txt(L), long: sy.name + ' ' + txt(L) + ' L/R' });
-      else parts.push({ short: sy.name + ' ' + sides.map(x => x.side + ' ' + txt(x)).join(' '), long: sy.name + ' ' + sides.map(x => x.side + ' ' + txt(x)).join(', ') });
+      else parts.push({ short: sy.name + ' ' + sides.map(sd).join(' '), long: sy.name + ' ' + sides.map(sd).join(', ') });
     }
     return parts;
   }
