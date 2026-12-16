@@ -511,7 +511,7 @@
 </div></div>
 <div id="ctDlg" class="modal hidden"><div class="box" style="max-width:480px">
   <div class="row"><b style="font-size:15px;flex:1">Custom module: pick a group</b><button id="ctClose" class="small ghost">Close</button></div>
-  <p style="margin:6px 0 8px;font-size:13px;color:var(--dim)">Groups in this file's R1 group tree. Level and Delay on the module are relative: each speaker keeps its own offset.</p>
+  <p style="margin:6px 0 8px;font-size:13px;color:var(--dim)">Groups in this file's R1 group tree, and the groups you made in Custom EQ. Level and Delay on the module are relative: each speaker keeps its own offset.</p>
   <input id="ctFind" type="text" placeholder="Search" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box">
   <div id="ctRows" data-noi18n style="margin-top:8px;max-height:52vh;overflow:auto"></div>
 </div></div>
@@ -791,6 +791,17 @@ else if (typeof exports === 'object'){
     const sl = chs.filter(c => c.models.some(m => SL_RE.test(m))).length;
     return sl === chs.length ? { kind: 'sl', why: '' } : sl ? { kind: '', why: 'mixed' } : { kind: 'plain', why: '' };
   }
+  // 自訂模塊用：一組通道（'裝置:通道'）能放哪種 CPL、會不會只切到一部分 AP 陣列（AP 開著時個別聲道只能改 Mute 和 EQ，
+  // d&b AP Q&A 第 43 題；跟 Custom EQ 同一條規則：整串都在組裡才可以放 Level）
+  function groupInfo(keys, systems) {
+    const byKey = new Map(systems.flatMap(sy => sy.channels.map(c => [c.key, c])));
+    const ks = new Set(keys);
+    const ap = systems.filter(sy => sy.ap).some(sy => (sy.sides && sy.sides.length ? sy.sides : ['C']).some(sd => {
+      const run = sy.channels.filter(c => c.side === sd).map(c => c.key);
+      return run.some(k => ks.has(k)) && !run.every(k => ks.has(k));
+    }));
+    return { cpl: cplKind([...ks].map(k => byKey.get(k))), ap };
+  }
   const INFRA_RE = /^(SL-|J-|KSL-|B22|V-|Y-)|INFRA/i;  // Filter1 叫 Infra 的 SUB；其他 SUB 叫 100Hz
   const FB4_RE = /^(D80|D20)$/i;                       // 4 路輸入 Fallback（也放 AES/DS 同步）
   const FB16_RE = /^(D90|D40|40D|D25|25D)$/i;          // 16 路輸入 Fallback（也放 MILAN 同步）
@@ -1062,7 +1073,6 @@ else if (typeof exports === 'object'){
         if (!kids.has(g.p)) kids.set(g.p, []);
         kids.get(g.p).push(g);
       }
-      const byKey = new Map(list.flatMap(sy => sy.channels.map(c => [c.key, c])));
       const tgt = new Map(rows(db, 'select GroupId id, TargetId d, TargetChannel ch from Groups where Type = 1').map(r => [r.id, r.d + ':' + r.ch]));
       const leaves = id => { const ks = []; const st = [id]; while (st.length) for (const k of kids.get(st.pop()) || []) { if (k.t === 1) ks.push(tgt.get(k.id)); else st.push(k.id); } return ks; };
       // 跟上一層同一組喇叭的子群組（R1 AutoCreate 的「Main › Main TOPs」）不另外列
@@ -1070,7 +1080,7 @@ else if (typeof exports === 'object'){
         for (const g of kids.get(id) || []) {
           if (g.t !== 0 || ours.has(g.id) || !g.name) continue;
           const pth = path.concat(g.name), ks = leaves(g.id), n = ks.length;
-          if (n && n !== upN) userGroups.push({ path: pth, label: pth.join(' › '), channels: n, top: pth[0], cpl: cplKind([...new Set(ks)].map(k => byKey.get(k))) });
+          if (n && n !== upN) userGroups.push(Object.assign({ path: pth, label: pth.join(' › '), channels: n, top: pth[0] }, groupInfo(ks, list)));
           if (depth < 3) walk(g.id, pth, depth + 1, n);
         }
       };
@@ -2062,7 +2072,7 @@ else if (typeof exports === 'object'){
         if (on.has('lm')) btn(106, y, 50, 'LM', 'Config_LoadMatchEnable', THEME.lm);
         y += 32;
       }
-      if (on.has('level')) { num(y, 'Config_PotiLevel', 63.5); y += 30; }
+      if (on.has('level') && !t.ap) { num(y, 'Config_PotiLevel', 63.5); y += 30; }
       if (on.has('delay')) { num(y, 'ChStatus_MsDelay', 9999.5); y += 30; }
       // CPL：跟系統欄的 CPL 同一個樣子（外框＋Type 38 旋鈕＋底下一條）
       if (on.has('cpl') && t.cpl === 'plain') {
@@ -2077,7 +2087,7 @@ else if (typeof exports === 'object'){
         P({ Type: 12, PosX: x + 10, PosY: Y0 + y + 63, Width: 140, Height: 25, Flags: 70, MainColor: THEME.section, LabelColor: 19, TargetId: g });
         y += 95;
       }
-      const rel = on.has('level') || on.has('delay');
+      const rel = (on.has('level') && !t.ap) || on.has('delay');
       P({ Type: 11, PosX: x + 6, PosY: Y0 + y + 2, Width: 148, Height: 14, DisplayName: (rel ? 'relative · ' : '') + t.channels + ' ch', MainColor: 1, TargetId: g });
       fr.Height = seg.h = y + 22;
     });
@@ -2775,15 +2785,25 @@ else if (typeof exports === 'object'){
       const chanMap = new Map(systems.flatMap(s => s.channels.map(c => [c.key, c])));
       ids.customTargets = []; ids.customMissing = [];
       for (const t of Array.isArray(o.customTargets) ? o.customTargets : []) {
+        const parts = Array.isArray(t && t.parts) ? CT_PARTS.filter(k => t.parts.includes(k)) : CT_DEFAULT.slice();
+        // Custom EQ 頁做的組：每次重新產生都重建（ID 會變），照「EQn／分頁／組名」對到這次的組。path＝['Custom EQ', 'EQ2', 分頁或 '', 組名]
+        if (t && t.ceq) {
+          const p = (Array.isArray(t.path) ? t.path : []).map(String), eq = p[1] === 'EQ1' ? 1 : 2, page = p[2] || '', name = p[3] || '';
+          const ce = ids.customEq.find(c => c.name === name && c.eq === eq && (c.page || '') === page);
+          const src = ce && (o.customEq || []).find(c => String(c.name || '').trim() === name && (+c.eq === 1 ? 1 : 2) === eq && String(c.page || '').trim() === page);
+          const label = String(t.label || name).replace(/[\u0000-\u001f]/g, '').slice(0, 40);
+          if (ce && src) { const gi = groupInfo(src.keys || [], systems); ids.customTargets.push({ id: ce.id, path: p, label, channels: ce.count, parts, cpl: gi.cpl.kind, ap: gi.ap, ceq: 1 }); }
+          else ids.customMissing.push(p.filter(Boolean).join(' › '));
+          continue;
+        }
         const path = (Array.isArray(t && t.path) ? t.path : []).map(String).filter(Boolean);
         let id = 1;
         for (const nm of path) { const g = id && one(db, 'select GroupId id from Groups where ParentId = ? and Type = 0 and Name = ? order by GroupId desc', [id, nm]); id = g ? g.id : 0; }
         const label = String((t && t.label) || path[path.length - 1] || '').replace(/[\u0000-\u001f]/g, '').slice(0, 40);
         const keys = id ? rows(db, 'with recursive t(id) as (select ? union all select g.GroupId from Groups g join t on g.ParentId = t.id) ' +
           "select g.TargetId || ':' || g.TargetChannel k from t join Groups g on g.GroupId = t.id where g.Type = 1", [id]).map(r => r.k) : [];
-        const channels = keys.length, cpl = cplKind([...new Set(keys)].map(k => chanMap.get(k))).kind;
-        const parts = Array.isArray(t && t.parts) ? CT_PARTS.filter(k => t.parts.includes(k)) : CT_DEFAULT.slice();
-        if (path.length && id && id !== ids.root && channels) ids.customTargets.push({ id, path, label, channels, parts, cpl });
+        const channels = keys.length, gi = groupInfo(keys, systems);
+        if (path.length && id && id !== ids.root && channels) ids.customTargets.push({ id, path, label, channels, parts, cpl: gi.cpl.kind, ap: gi.ap });
         else if (path.length) ids.customMissing.push(path.join(' › '));
       }  // Overview 的 Power / 狀態燈跟 AutoR1 一樣接 R1 的 Master
 
@@ -2923,7 +2943,7 @@ else if (typeof exports === 'object'){
           zoom: Object.fromEntries(pages.filter(p => p.zoomSet).map(p => [p.key, p.zoom])),
           ex: Object.fromEntries(Object.entries(o.exclude || {}).filter(([, v]) => Array.isArray(v) && v.length)), pf: ids.pageFolders || [],
           show: pages.filter(p => (p.custom || p.blank) && !p.navHide).map(p => p.key), hv: pages.filter(p => p.navHide).map(p => p.viewId),
-          ct: ids.customTargets.map(t => ({ path: t.path, label: t.label, parts: t.parts })).concat((o.customTargets || []).filter(t => t && Array.isArray(t.path) && ids.customMissing.includes(t.path.join(' › ')))) });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
+          ct: ids.customTargets.map(t => Object.assign({ path: t.path, label: t.label, parts: t.parts }, t.ceq ? { ceq: 1 } : {})).concat((o.customTargets || []).filter(t => t && Array.isArray(t.path) && ids.customMissing.includes(t.path.map(String).filter(Boolean).join(' › ')))) });   // v＝頁 ID：UniqueName 整個檔不能重複，舊字首那套也有一筆
       }
       images.forEach((im, i) => {
         // R1 的 PictureData 是 Qt 的 QImage 序列化：4 bytes 大端 1（有圖）＋ PNG 檔（R1 自己的 templates.r2t 也是這樣存）
@@ -3060,7 +3080,7 @@ else if (typeof exports === 'object'){
   const R1_TESTED = '3.48.1', DB_TESTED = '3.0';
   const verCmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
-  const api = { analyze, generate, ensureR1Schema, verCmp, EQWIN, R1_TESTED, DB_TESTED, DEFAULTS, PALETTE, AMP_MODELS };
+  const api = { analyze, generate, groupInfo, ensureR1Schema, verCmp, EQWIN, R1_TESTED, DB_TESTED, DEFAULTS, PALETTE, AMP_MODELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MyAutoR1 = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3163,7 +3183,7 @@ else if (typeof exports === 'object'){
     'Nothing copied yet — select blocks and press ⌘C': '還沒有複製 —— 先選取區塊再按 ⌘C', 'Select blocks first, then copy': '請先選取區塊再複製',
     "Can't move that way — it would cover another block": '不能往那邊移 —— 會蓋到別的區塊',
     "Can't put it here — something would end up overlapping": '不能放這裡 —— 會有區塊重疊',
-    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', '+ Custom module': '＋ 自訂模塊', 'This group is not in this file.': '這個檔裡沒有這個群組。', 'Not available: this group has subs, and subs have no CPL.': '不能用：這個群組裡有 SUB，SUB 沒有 CPL。', 'Not available: this group mixes SL-series and other speakers, which use different CPL controls.': '不能用：這個群組裡 SL 系列和其他喇叭混在一起，兩種的 CPL 控制不一樣。', 'Not available: none of these speakers are in the ArrayCalc systems, so the model is unknown.': '不能用：這些喇叭都不在 ArrayCalc 的系統裡，不知道型號。', 'SL series: CPL coupling knob': 'SL 系列：CPL 耦合旋鈕', 'CPL value, 0 to −9 dB': 'CPL 數值，0 到 −9 dB', 'Module': '模塊', 'Tick what this module shows. Unticked rows are left out and the module gets shorter.': '勾選這個模塊要顯示的功能。沒勾的那一列會拿掉，模塊跟著變矮。', 'Remove module': '拿掉這個模塊', 'Done': '完成', 'Delay on (Del.)': 'Delay 開關（Del.）', 'LoadMatch (LM)': 'LoadMatch（LM）', 'Level (relative)': 'Level（相對）', 'Delay (relative)': 'Delay（相對）', 'Click to choose what this module shows, or remove it': '按一下選擇這個模塊要顯示什麼，或拿掉它', 'Add a column to MAIN that controls a group you made in R1 (for example FF ALL): Mute, CUT, Delay on, LoadMatch, and relative Level and Delay.': '在 MAIN 加一欄，控制你在 R1 自己建的群組（例如 FF ALL）：Mute、CUT、Delay 開關、LoadMatch，以及相對的 Level 和 Delay。', 'Custom module: pick a group': '自訂模塊：選一個群組', "Groups in this file's R1 group tree. Level and Delay on the module are relative: each speaker keeps its own offset.": '這個檔 R1 群組樹裡的群組。模塊上的 Level 和 Delay 是相對值，每顆喇叭原本的差距會保留。', 'Search': '搜尋', 'not in this file': '這個檔裡沒有這個群組', 'Click to remove this module': '按一下拿掉這個模塊', 'No group matches.': '沒有符合的群組。', 'This file has no groups yet. Make them in R1, or run AutoCreate first.': '這個檔還沒有群組。先在 R1 建，或先按 AutoCreate。', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'In page buttons': '放進跳頁按鈕列', "Tick to put this page in the row of page buttons at the top of every page. Unticked, it is still reachable from R1's own page tabs.": '勾選後，這一頁會出現在每頁最上面那排跳頁按鈕；沒勾還是可以從 R1 自己的分頁列進去。', 'Tick all': '全部勾選', 'Untick all': '全部取消', 'Put all of your own pages in the row of page buttons': '自己的分頁全部放進跳頁按鈕列', 'Take all of your own pages out of the row of page buttons': '自己的分頁全部不放進跳頁按鈕列', 'R1 zoom': 'R1 縮放', 'Auto zoom': '自動縮放', 'Back to automatic zoom': '回到自動縮放', 'Zoom of this page in R1, 50–200%. Leave it empty for automatic.': '這一頁在 R1 裡的縮放，50–200%。留空＝自動。', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
+    'Not moved — it would cover another block': '沒有移動 —— 會蓋到別的區塊', 'Not moved — a pasted block is in that cell': '沒有移動 —— 那一格有貼上的區塊', 'Not moved — that would go off the page': '沒有移動 —— 會超出頁面', 'Access code for the offline version:': '離線版的授權碼：', 'That access code is not valid.': '授權碼不對。', 'Checking…': '檢查中…', 'Log': '更新紀錄', 'Update log': '更新紀錄', 'what changed, and when': '什麼時候改了什麼', 'Update log': '更新紀錄', 'What changed, and when': '什麼時候改了什麼', 'Page name': '頁面名稱', 'Some speakers were matched across an L/R split or merge (e.g. “Outside L 01” = “Outside 01L”).': '有些喇叭是跨「左右拆開／合併」對上的（例如「Outside L 01」＝「Outside 01L」）。', '+ Blank page': '＋ 空白頁', '+ Custom module': '＋ 自訂模塊', 'Not available: this group covers only part of an ArrayProcessing array. With AP on, single channels can only change Mute and EQ.': '不能用：這個群組只包含 AP 陣列的一部分。AP 開著時，個別聲道只能改 Mute 和 EQ。', 'This group is not in this file.': '這個檔裡沒有這個群組。', 'Not available: this group has subs, and subs have no CPL.': '不能用：這個群組裡有 SUB，SUB 沒有 CPL。', 'Not available: this group mixes SL-series and other speakers, which use different CPL controls.': '不能用：這個群組裡 SL 系列和其他喇叭混在一起，兩種的 CPL 控制不一樣。', 'Not available: none of these speakers are in the ArrayCalc systems, so the model is unknown.': '不能用：這些喇叭都不在 ArrayCalc 的系統裡，不知道型號。', 'SL series: CPL coupling knob': 'SL 系列：CPL 耦合旋鈕', 'CPL value, 0 to −9 dB': 'CPL 數值，0 到 −9 dB', 'Module': '模塊', 'Tick what this module shows. Unticked rows are left out and the module gets shorter.': '勾選這個模塊要顯示的功能。沒勾的那一列會拿掉，模塊跟著變矮。', 'Remove module': '拿掉這個模塊', 'Done': '完成', 'Delay on (Del.)': 'Delay 開關（Del.）', 'LoadMatch (LM)': 'LoadMatch（LM）', 'Level (relative)': 'Level（相對）', 'Delay (relative)': 'Delay（相對）', 'Click to choose what this module shows, or remove it': '按一下選擇這個模塊要顯示什麼，或拿掉它', 'Add a column to MAIN that controls a group you made in R1 (for example FF ALL): Mute, CUT, Delay on, LoadMatch, and relative Level and Delay.': '在 MAIN 加一欄，控制你在 R1 自己建的群組（例如 FF ALL）：Mute、CUT、Delay 開關、LoadMatch，以及相對的 Level 和 Delay。', 'Custom module: pick a group': '自訂模塊：選一個群組', "Groups in this file's R1 group tree, and the groups you made in Custom EQ. Level and Delay on the module are relative: each speaker keeps its own offset.": '這個檔 R1 群組樹裡的群組，以及你在 Custom EQ 做的組。模塊上的 Level 和 Delay 是相對值，每顆喇叭原本的差距會保留。', 'Search': '搜尋', 'not in this file': '這個檔裡沒有這個群組', 'Click to remove this module': '按一下拿掉這個模塊', 'No group matches.': '沒有符合的群組。', 'This file has no groups yet. Make them in R1, or run AutoCreate first.': '這個檔還沒有群組。先在 R1 建，或先按 AutoCreate。', 'Delete page': '刪除這頁', 'Remove this blank page': '拿掉這個空白頁', 'Add an empty page after the others: only the page buttons, logo and title. Fill it by pasting blocks here, or in R1.': '在最後面加一頁空白頁：只有跳頁按鈕、Logo 和標題。內容可以在這裡貼上區塊，或到 R1 裡自己放。', 'Reset name': '還原名稱', 'In page buttons': '放進跳頁按鈕列', "Tick to put this page in the row of page buttons at the top of every page. Unticked, it is still reachable from R1's own page tabs.": '勾選後，這一頁會出現在每頁最上面那排跳頁按鈕；沒勾還是可以從 R1 自己的分頁列進去。', 'Tick all': '全部勾選', 'Untick all': '全部取消', 'Put all of your own pages in the row of page buttons': '自己的分頁全部放進跳頁按鈕列', 'Take all of your own pages out of the row of page buttons': '自己的分頁全部不放進跳頁按鈕列', 'R1 zoom': 'R1 縮放', 'Auto zoom': '自動縮放', 'Back to automatic zoom': '回到自動縮放', 'Zoom of this page in R1, 50–200%. Leave it empty for automatic.': '這一頁在 R1 裡的縮放，50–200%。留空＝自動。', 'Back to the prefix name': '回到冠字首的名字', 'Name of the selected page in R1. Clear it to go back to the prefix name.': '選到的這一頁在 R1 裡的名字。清空就回到冠字首的名字。', 'Could not check the code — try again in a moment.': '沒辦法驗證授權碼，請稍後再試。',
     'Drop to swap with this block': '放開即與這個區塊交換',
     'AcoustiX logo': 'AcoustiX Logo', 'Your image': '你的圖片',
     // 4 · Check
@@ -3556,9 +3576,9 @@ else if (typeof exports === 'object'){
   const CHANGELOG = [
     { t: '2026-12-16', w: ['MAIN page', 'MAIN 頁'],
       en: ['Each ArraySight is now shown above its own array column (it used to be one row in device order that did not line up with the columns). ArraySights not linked to any array are left out.',
-        'New "+ Custom module": add a column that controls any group in the file, e.g. an FF ALL group you made in R1. Tick what it shows: Mute, CUT, Delay on, LoadMatch, relative Level and Delay, and CPL where the speakers in the group allow it.'],
+        'New "+ Custom module": add a column that controls any group in the file, e.g. an FF ALL group you made in R1, or a group from Custom EQ. Tick what it shows: Mute, CUT, Delay on, LoadMatch, relative Level and Delay, and CPL where the speakers in the group allow it. Groups covering only part of an AP array get no Level.'],
       zh: ['ArraySight 改成放在各自陣列那一欄的正上方（以前照設備順序排成一排，跟欄位對不上）。沒接到任何陣列的 ArraySight 不再顯示。',
-        '新增「＋ 自訂模塊」：在 MAIN 加一欄控制檔裡任一個群組，例如你在 R1 自己建的 FF ALL。可以勾選要顯示的功能：Mute、CUT、Delay 開關、LoadMatch、相對的 Level 和 Delay，群組裡的喇叭適用時也可以勾 CPL。'] },
+        '新增「＋ 自訂模塊」：在 MAIN 加一欄控制檔裡任一個群組，例如你在 R1 自己建的 FF ALL，或 Custom EQ 裡做的組。可以勾選要顯示的功能：Mute、CUT、Delay 開關、LoadMatch、相對的 Level 和 Delay，群組裡的喇叭適用時也可以勾 CPL。只包含 AP 陣列一部分的組不能放 Level。'] },
     { t: '2026-12-12', w: ['V1.5'],
       en: ['Version number is now 1.5. It covers everything listed below since V1.4, plus these fixes:',
         'Narrow screens and phones: Clear and the language switch are in the ⋯ menu, and the menu stays on screen.',
@@ -4795,7 +4815,22 @@ else if (typeof exports === 'object'){
   let customTargets = [];
   const CT_PARTS = [['mute', 'Mute'], ['cut', 'CUT'], ['del', 'Delay on (Del.)'], ['lm', 'LoadMatch (LM)'], ['level', 'Level (relative)'], ['delay', 'Delay (relative)'], ['cpl', 'CPL']];
   const CT_DEFAULT = ['mute', 'cut', 'del', 'lm', 'level', 'delay'];
-  const ctState = () => customTargets.map(t => ({ path: t.path.slice(), label: t.label || '', parts: t.parts.slice() }));
+  const ctState = () => customTargets.map(t => Object.assign({ path: t.path.slice(), label: t.label || '', parts: t.parts.slice() }, t.ceq ? { ceq: 1 } : {}));
+  const ctKey = path => path.filter(Boolean).join(' › ');
+  // 可以選的群組：檔案 R1 群組樹裡的，加上 Custom EQ 頁現在做的組（Chris 2026-12-16：找不到 Custom 頁做的 group）。
+  // Custom EQ 的組每次重新產生都重建，所以照「Custom EQ／EQn／分頁／組名」記，不照群組 ID
+  function ctChoices() {
+    const sys = (analysis && analysis.systems) || [];
+    const fromCeq = ceqs.filter(c => c.name && c.keys && c.keys.size).map(c => {
+      const path = ['Custom EQ', 'EQ' + (+c.eq === 1 ? 1 : 2), c.page || '', c.name];
+      return Object.assign({ path, ceq: 1, label: 'Custom EQ › ' + (c.page ? c.page : 'EQ' + (+c.eq === 1 ? 1 : 2)) + ' › ' + c.name, channels: c.keys.size, top: 'Custom EQ' },
+        MyAutoR1.groupInfo([...c.keys], sys));
+    });
+    const user = (analysis && analysis.userGroups) || [];
+    const mine = user.filter(g => g.top !== 'Master' && g.top !== 'Left/Right'), r1 = user.filter(g => g.top === 'Master' || g.top === 'Left/Right');
+    return mine.concat(fromCeq, r1);
+  }
+  const ctInfo = t => ctChoices().find(g => !!g.ceq === !!t.ceq && ctKey(g.path) === ctKey(t.path));
   // 自己的分頁（空白頁＋Custom EQ 分頁）的 key
   const ownPageKeys = () => [...new Set(blankPages.concat(ceqs.map(c => c.page || '').filter(Boolean)))];
   // 放進跳頁鈕列的分頁。舊檔／舊 Preset 沒記這一項（navLegacy＝當時記的「不放」清單）：當時有的分頁原本都在那排上，照舊全部放
@@ -4811,7 +4846,7 @@ else if (typeof exports === 'object'){
     $('optOutRouting').checked = !po || po.outputRouting !== false;
     blankPages = po && Array.isArray(po.blank) ? [...new Set(po.blank.filter(b => typeof b === 'string' && b.trim()))] : [];
     customTargets = po && Array.isArray(po.ct) ? po.ct.filter(t => t && Array.isArray(t.path) && t.path.length)
-      .map(t => ({ path: t.path.map(String), label: typeof t.label === 'string' ? t.label : '',
+      .map(t => ({ path: t.path.map(String), label: typeof t.label === 'string' ? t.label : '', ceq: t.ceq ? 1 : 0,
         parts: Array.isArray(t.parts) ? CT_PARTS.map(p => p[0]).filter(k => t.parts.includes(k)) : CT_DEFAULT.slice() })) : [];
     pageNames = {};
     if (po && po.names && typeof po.names === 'object') Object.entries(po.names).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) pageNames[k] = v.trim().slice(0, 60); });
@@ -4870,27 +4905,27 @@ else if (typeof exports === 'object'){
     const box = $('ctList'), miss = new Set((lastResult && lastResult.customMissing) || []);
     box.textContent = '';
     customTargets.forEach((t, i) => {
-      const b = document.createElement('button'), lost = miss.has(t.path.join(' › '));
+      const b = document.createElement('button'), lost = miss.has(ctKey(t.path));
       b.className = 'small ghost'; b.dataset.noi18n = '';
       b.textContent = (t.label || t.path[t.path.length - 1]) + ' ⚙';
-      b.title = t.path.join(' › ') + (lost ? ' — ' + I18N.T('not in this file') : '') + '\n' + I18N.T('Click to choose what this module shows, or remove it');
+      b.title = ctKey(t.path) + (lost ? ' — ' + I18N.T('not in this file') : '') + '\n' + I18N.T('Click to choose what this module shows, or remove it');
       if (lost) b.style.textDecoration = 'line-through';
       b.onclick = () => ctOpts(i);
       box.appendChild(b);
     });
   }
   function ctRows() {
-    const q = $('ctFind').value.trim().toLowerCase(), box = $('ctRows'), have = new Set(customTargets.map(t => t.path.join('\u0001')));
-    const list = ((analysis && analysis.userGroups) || []).filter(g => !q || g.label.toLowerCase().includes(q));
+    const q = $('ctFind').value.trim().toLowerCase(), box = $('ctRows'), have = new Set(customTargets.map(t => (t.ceq ? 'c|' : 'g|') + ctKey(t.path)));
+    const list = ctChoices().filter(g => !q || g.label.toLowerCase().includes(q));
     box.textContent = '';
     if (!list.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = I18N.T(q ? 'No group matches.' : 'This file has no groups yet. Make them in R1, or run AutoCreate first.'); box.appendChild(p); return; }
     for (const g of list) {
-      const b = document.createElement('button'), on = have.has(g.path.join('\u0001'));
+      const b = document.createElement('button'), on = have.has((g.ceq ? 'c|' : 'g|') + ctKey(g.path));
       b.className = 'ghost'; b.style.cssText = 'display:flex;width:100%;justify-content:space-between;margin:2px 0;text-align:left';
       b.innerHTML = '<span></span><span style="color:var(--dim)"></span>';
       b.firstChild.textContent = g.label; b.lastChild.textContent = g.channels + ' ch' + (on ? ' · ✓' : '');
       b.disabled = on;
-      b.onclick = () => { customTargets.push({ path: g.path.slice(), label: g.path[g.path.length - 1], parts: CT_DEFAULT.slice() }); $('ctDlg').classList.add('hidden'); autoRegen(); };
+      b.onclick = () => { customTargets.push({ path: g.path.slice(), label: g.path[g.path.length - 1], parts: CT_DEFAULT.slice(), ceq: g.ceq ? 1 : 0 }); $('ctDlg').classList.add('hidden'); autoRegen(); };
       box.appendChild(b);
     }
   }
@@ -4906,8 +4941,14 @@ else if (typeof exports === 'object'){
       l.className = 'row'; l.style.gap = '6px';
       c.type = 'checkbox'; c.checked = t.parts.includes(k); c.dataset.ct = k;
       // CPL 照群組裡的喇叭判斷（核心的 cplKind）：有 SUB、SL 和非 SL 混在一起、型號不明就不能勾，寫出原因
+      const info = ctInfo(t);
+      // 只切到一部分 AP 陣列的組不能放 Level（AP 開著時個別聲道只能改 Mute 和 EQ）
+      if (k === 'level' && info && info.ap) {
+        c.disabled = true; c.checked = false; l.style.opacity = '.5';
+        l.title = I18N.T('Not available: this group covers only part of an ArrayProcessing array. With AP on, single channels can only change Mute and EQ.');
+      }
       if (k === 'cpl') {
-        const g = ((analysis && analysis.userGroups) || []).find(x => x.path.join('\u0001') === t.path.join('\u0001')), ck = g && g.cpl;
+        const ck = info && info.cpl;
         if (!ck || !ck.kind) {
           c.disabled = true; c.checked = false; l.style.opacity = '.5';
           l.title = I18N.T(!ck ? 'This group is not in this file.' : ck.why === 'sub' ? 'Not available: this group has subs, and subs have no CPL.'
@@ -4918,7 +4959,7 @@ else if (typeof exports === 'object'){
       c.onchange = () => { const cur = customTargets[ctOptAt]; if (!cur) return;
         cur.parts = CT_PARTS.map(p => p[0]).filter(x => box.querySelector('[data-ct="' + x + '"]').checked); autoRegen(); };
       l.append(c, document.createTextNode(I18N.T(name)));
-      if (k === 'cpl' && c.disabled) { const w = document.createElement('span'); w.className = 'hint'; w.style.cssText = 'font-size:11px'; w.textContent = l.title; l.style.gridColumn = '1 / -1'; l.appendChild(w); }
+      if ((k === 'cpl' || k === 'level') && c.disabled) { const w = document.createElement('span'); w.className = 'hint'; w.style.cssText = 'font-size:11px'; w.textContent = l.title; l.style.gridColumn = '1 / -1'; l.appendChild(w); }
       box.appendChild(l);
     }
     $('ctOptDlg').classList.remove('hidden');
