@@ -839,8 +839,12 @@ else if (typeof exports === 'object'){
       .map(r => [r.DeviceId, { model: r.Model, name: r.Name }]));
     const hasAdd = tables.has('CabinetsAdditionalData');
     const hasMount0 = !!one(db, "select name from pragma_table_info('SourceGroups') where name = 'Mounting'");
+    // 對稱點聲源（Type 2、Symmetric）：AC 把位置 1 存在 +y，但位置 1 是左邊（Chris 2026-12-16：M4 的 L/R 對 A/B 反了；
+    // 合肥 V10P 前補也是位置 1 接編號小的後級）。線陣列的 L/R 配對照 y 就對，不動
+    const symY = one(db, "select name from pragma_table_info('SourceGroups') where name = 'Symmetric'")
+      ? 'case when s.Type = 2 and s.Symmetric = 1 then -c.OriginY else c.OriginY end' : 'c.OriginY';
     const cabs = rows(db,
-      'select c.DeviceId d, c.AmplifierChannel ch, c.OriginY y, s.SourceGroupId sgId, s.Name sgName, s.Type sgType, ' + (hasMount0 ? 's.Mounting' : '0') + ' mount, s.OrderIndex ord, ' +
+      'select c.DeviceId d, c.AmplifierChannel ch, ' + symY + ' y, s.SourceGroupId sgId, s.Name sgName, s.Type sgType, ' + (hasMount0 ? 's.Mounting' : '0') + ' mount, s.OrderIndex ord, ' +
       's.ArrayProcessingEnable ap, ' + (hasAdd ? 'ad.Name' : 'NULL') + ' model ' +
       'from Cabinets c join SourceGroups s on s.SourceGroupId = c.SourceGroupId ' +
       (hasAdd ? 'left join CabinetsAdditionalData ad on ad.CabinetId = c.CabinetId ' : '') +
@@ -1404,7 +1408,9 @@ else if (typeof exports === 'object'){
       [c.leaf, parent, c.d, c.ch]);
     const hasAdd = !!one(db, "select name from sqlite_master where name = 'CabinetsAdditionalData'");
     const cabs = rows(db,
-      'select c.CabinetId id, c.DeviceId d, c.AmplifierChannel ch, c.PositionIndex pos, c.OrderIndex ord, c.OriginY y, ' +
+      'select c.CabinetId id, c.DeviceId d, c.AmplifierChannel ch, c.PositionIndex pos, c.OrderIndex ord, ' +
+      (one(db, "select name from pragma_table_info('SourceGroups') where name = 'Symmetric'")
+        ? 'case when s.Type = 2 and s.Symmetric = 1 then -c.OriginY else c.OriginY end' : 'c.OriginY') + ' y, ' +
       's.SourceGroupId sg, s.Name name, s.Type type, s.OrderIndex sgOrd, ' + (hasAdd ? 'ad.Name' : 'NULL') + ' model ' +
       'from Cabinets c join SourceGroups s on s.SourceGroupId = c.SourceGroupId ' +
       (hasAdd ? 'left join CabinetsAdditionalData ad on ad.CabinetId = c.CabinetId ' : '') +
@@ -3593,10 +3599,12 @@ else if (typeof exports === 'object'){
     { t: '2026-12-16', w: ['MAIN page', 'MAIN 頁'],
       en: ['ArraySight now sits above its own array column.',
         'New "+ Custom module": a column for any group (e.g. your FF ALL or a Custom EQ group). Pick the group, tick what it shows, Add. It goes below the columns, so the layout stays the same.',
-        'Removed blocks can be brought back with Restore….'],
+        'Removed blocks can be brought back with Restore….',
+        'Fix: symmetric point sources (e.g. M4, V10P front fills) had Mute L / R swapped.'],
       zh: ['ArraySight 改放在自己那串陣列的欄位上方。',
         '新增「＋ 自訂模塊」：替任一群組（例如自己建的 FF ALL、Custom EQ 的組）加一欄。選群組、勾功能、按新增，排在欄位下面，不影響原本版面。',
-        '刪掉的區塊可以按「拉回…」找回來。'] },
+        '刪掉的區塊可以按「拉回…」找回來。',
+        '修正：對稱點聲源（例如 M4、V10P 前補）的 Mute L／R 左右反了。'] },
     { t: '2026-12-12', w: ['V1.5'],
       en: ['Version number is now 1.5. It covers everything listed below since V1.4, plus these fixes:',
         'Narrow screens and phones: Clear and the language switch are in the ⋯ menu, and the menu stays on screen.',
