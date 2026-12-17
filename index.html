@@ -475,6 +475,7 @@
         <div class="tgroup scrgrp"><span class="tlabel">Screen</span>
           <button id="scrBtn" class="small ghost" aria-haspopup="true">Auto ▾</button>
           <div id="scrMenu" class="scrmenu hidden" role="menu"></div>
+          <span id="scrNote" class="hidden" style="font-size:12px;color:#e0b040"></span>
         </div>
         <div class="tgroup"><span class="tlabel">Edit</span>
           <button id="copyBlk" class="small tool" title="Copy the selected blocks (⌘C)">Copy</button>
@@ -3345,6 +3346,7 @@ else if (typeof exports === 'object'){
     [/^(.+) is laid out for a (\d+)×(\d+) screen at (\d+)% \((this|R1) screen is (\d+)×(\d+)\)\. Reset layout on that page to fit this screen\.$/s,
       (m, p, w, h, z, t, a, b) => p + ' 是照 ' + w + '×' + h + ' 的螢幕、' + z + '% 排的（' + (t === 'R1' ? 'R1 螢幕' : '這台') + '是 ' + a + '×' + b + '）。在那一頁按「還原排版」可依' + (t === 'R1' ? ' R1 螢幕' : '這台螢幕') + '重排。'],
     [/^R1 screen: (.+) — not this computer \((\d+)×(\d+)\)$/, (m, n, a, b) => 'R1 螢幕：' + n.replace(/^Custom/, '自訂') + '（不是這台電腦，這台是 ' + a + '×' + b + '）'],
+    [/^(.+) keeps? your arranged layout — Reset layout to refit$/, (m, p) => p + ' 保留你排好的版面，要照新螢幕排請按「還原排版」'],
     [/^R1 screen: this computer \((\d+)×(\d+)\)$/, (m, a, b) => 'R1 螢幕：這台電腦（' + a + '×' + b + '）'],
     // 摘要
     [/^— (\d+) function groups(?:, (\d+) custom EQs?)?, (\d+) channel entries$/, (m, a, c, b) => '—— ' + a + ' 個功能群組' + (c ? '、' + c + ' 組 Custom EQ' : '') + '、' + b + ' 筆聲道'],
@@ -3636,8 +3638,8 @@ else if (typeof exports === 'object'){
   // 只寫使用者需要知道的：留存紀錄、後端、測試這些內部的事不寫在這裡（Chris 2026-12-06）
   const CHANGELOG = [
     { t: '2026-12-17', w: ['Pages', 'Pages 分頁'],
-      en: ['New Screen menu: lay out for the show computer.'],
-      zh: ['新增 Screen 選單，照現場電腦排版。'] },
+      en: ['New Screen menu: lay out for the show computer.', 'Custom size applies without pressing OK.'],
+      zh: ['新增 Screen 選單，照現場電腦排版。', 'Screen 自訂大小不用按 OK 也會生效。'] },
     { t: '2026-12-17', w: ['Notices', '通知'],
       en: ['New features now pop up when you open the page.'],
       zh: ['有新功能時，打開網頁會跳通知。'] },
@@ -4861,7 +4863,11 @@ else if (typeof exports === 'object'){
     b.classList.toggle('set', !!scr); b.classList.toggle('ghost', !scr);
     b.title = scr ? 'R1 screen: ' + scrName() + ' — not this computer (' + screen.width + '×' + screen.height + ')' : 'R1 screen: this computer (' + screen.width + '×' + screen.height + ')';
   }
-  function scrSet(v) { const n = scrParse(v); if (JSON.stringify(n) === JSON.stringify(scr)) return; scr = n; scrShow(); autoRegen(); }
+  function scrSet(v) {
+    const n = scrParse(v); if (JSON.stringify(n) === JSON.stringify(scr)) return; scr = n; scrShow(); autoRegen();
+  }
+  // 自訂寬高：按 OK、Enter、離開輸入框或點選單外面都算數（只打數字沒按 OK 也要生效）
+  function scrCustom() { const w = +$('scrCw').value, h = +$('scrCh').value; if (w > 0 && h > 0) scrSet([w, h]); }
   function scrMenuDraw() {
     const m = $('scrMenu'), it = (n, w, h, on) => '<div class="si' + (on ? ' on' : '') + '" role="menuitem" data-w="' + w + '" data-h="' + h + '"><span>' + (on ? '✓ ' : '') + n + '</span><span>' + w + '×' + h + '</span></div>';
     let h = '<div class="si' + (scr ? '' : ' on') + '" role="menuitem" data-auto="1"><span>' + (scr ? '' : '✓ ') + 'This computer</span><span>' + screen.width + '×' + screen.height + '</span></div>';
@@ -4878,8 +4884,9 @@ else if (typeof exports === 'object'){
     if (si) { $('scrMenu').classList.add('hidden'); scrSet(si.dataset.auto ? null : [+si.dataset.w, +si.dataset.h]); return; }
     if (e.target.id === 'scrCok') { const w = +$('scrCw').value, h = +$('scrCh').value; if (!w || !h) return; $('scrMenu').classList.add('hidden'); scrSet([w, h]); }
   };
+  $('scrMenu').addEventListener('change', e => { if (e.target.tagName === 'INPUT') scrCustom(); });
   $('scrMenu').onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') $('scrCok').click(); if (e.key === 'Escape') $('scrMenu').classList.add('hidden'); };
-  document.addEventListener('click', () => $('scrMenu').classList.add('hidden'));
+  document.addEventListener('click', () => { const m = $('scrMenu'); if (!m.classList.contains('hidden')) { m.classList.add('hidden'); if ($('scrCw')) scrCustom(); } });
   let pageNames = {}, pageZoom = {}, navShow = [], navLegacy = null, blankPages = [], gotoPage = null;
   // MAIN 自訂模塊（2026-12-16 Chris：自己在 R1 建的 FF ALL 想一起控制音量和 delay）：照群組路徑（名字）記，換站、套 Preset 也找得回來
   let customTargets = [];
@@ -5327,6 +5334,12 @@ else if (typeof exports === 'object'){
       if (st.removed) items.push({ lvl: 'info', text: 'An older set (' + what + ') will be removed from the file.', act: { label: 'Keep it', fn: () => { keepStale.add(st.root); run(); } } });
       else items.push({ lvl: 'warn', text: 'An older set made with another prefix is still in the file: ' + what + '. R1 will show both sets.',
         act: { label: 'Remove it', fn: () => { keepStale.delete(st.root); run(); } } });
+    }
+    // 拖過的頁鎖在當時的螢幕大小，換 Screen 也不會重排：在 Screen 旁邊講清楚，不然看起來像沒反應（2026-12-17 Chris「畫面就不動了」）
+    {
+      const locked = Object.entries(moves).filter(([pg, m]) => m && m.__lock && m.__lock.sw && !pageKind(pg) && (m.__lock.sw !== scrW() || m.__lock.sh !== scrH())).map(([pg]) => pg.toUpperCase());
+      $('scrNote').textContent = locked.length ? locked.join(', ') + (locked.length > 1 ? ' keep' : ' keeps') + ' your arranged layout — Reset layout to refit' : '';
+      $('scrNote').classList.toggle('hidden', !locked.length);
     }
     // 排過的頁鎖定在當時的螢幕大小：跟這台不同就提醒
     for (const [page, m] of Object.entries(moves)) {
