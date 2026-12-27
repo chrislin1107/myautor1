@@ -3478,7 +3478,7 @@ else if (typeof exports === 'object'){
   const PAL = MyAutoR1.PALETTE, EQW = MyAutoR1.EQWIN;   // EQ 視窗大小（自訂分頁的格子）
   // 工具版本：V1.0 = 2026-11-03 第一個正式版（Chris 定名）；V1.1 = 2026-11-04 檢查後修正；V1.2 = 2026-11-13 蘇州回報修正；V1.3 = 2026-11-28 Custom EQ 分頁多選、FF 併欄照後級平台分開、混用後級警告；V1.4 = 2026-12-07 空白頁、每頁改名、換站勾選視窗、AP slot 名稱和溫濕度檢查（12-04 到 12-07 陸續發佈，這天才升版本號）；V1.5 = 2026-12-12 窄螢幕 ⋯ 選單、壞圖／壞 Preset 提示、中文箱數、圖片大小上限、報告列印縮圖、Custom EQ 壞檔訊息、手機觸控拖曳區塊；之後小修 1.1.x、加功能 1.2、大改 2.0。同事回報問題時看頁尾就知道是哪一版
   const APP_VERSION = '1.5';
-  const APP_BUILD = '2026-12-22';   // 發佈日期，tools/release.sh 每次發佈會換成當天（單檔版看得出是哪一天的檔）
+  const APP_BUILD = '2026-12-27';   // 發佈日期，tools/release.sh 每次發佈會換成當天（單檔版看得出是哪一天的檔）
   $('appVer').textContent = 'My Auto R1 V' + APP_VERSION + ' · ' + APP_BUILD + ' · tested with R1 ' + MyAutoR1.R1_TESTED;
   const logoImg = new Image(); logoImg.src = 'data:image/png;base64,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';
   let SQL = null, srcBytes = null, srcName = '', analysis = null, outBytes = null, layouts = null, current = 0;
@@ -3513,13 +3513,86 @@ else if (typeof exports === 'object'){
   $('file').onchange = e => { openFiles([...e.target.files]); e.target.value = ''; };
   // 一次給兩個檔：一個是新一站的 .dbpr、一個是上一站的 _MyAuto.dbpr → 開新的、套用舊的設定
   // ---------- 線上版留存（Chris 2026-12-04）：丟進來的原檔、下載的 _MyAuto 檔各傳一份到開發者的 Google Drive ----------
-  // 只有 myautor1.acoustix.com.tw 會傳，首頁有寫明；單檔離線版、本機都不傳。失敗不影響使用（不提示、不重試）。
+  // 只有 myautor1.acoustix.com.tw 會傳，首頁有寫明；單檔離線版、本機都不傳。失敗不影響使用（不提示）。
   // 後端在 backend/Code.gs（Apps Script）。同一份內容同一次開啟只傳一次
+  // 大陸連不到 Google（2026-12-27）：電腦是中國時區的先走中轉站（relay/_worker.js），存到另一個後端（backend/Code-CN.gs）、另一個資料夾；
+  // 其他人照舊直接傳 Google。走的那條路不通才換另一條，兩條都不通就先存在瀏覽器，下次打開再傳。
   const UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbzaUWZsIFJDHHMFpEJ2QpGSdtVn3uXSRpRZtPIrM9-zOp-M6DaLldZwdHB-I-7HJ3WF/exec';
   // 本機測試：http://localhost:8765/?upload=test（檔名前面會加 TEST）
   const UP_TEST = location.hostname === 'localhost' && new URLSearchParams(location.search).get('upload') === 'test';
   const KEEPS_COPY = !!UPLOAD_URL && (location.hostname === 'myautor1.acoustix.com.tw' || UP_TEST);
+  const RELAY_URL = 'https://up.acoustix.com.tw/';   // 空字串＝不用中轉站，全部只傳 Google
+  const MAINLAND = !!RELAY_URL && /^(Asia\/(Shanghai|Urumqi|Chongqing|Chungking|Harbin|Kashgar)|PRC)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const routes = (cn, q) => !RELAY_URL ? [UPLOAD_URL] : cn ? [RELAY_URL + q, UPLOAD_URL] : [UPLOAD_URL, RELAY_URL + q];
   const upSession = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), upSent = new Set();
+  // 還沒送到的副本，存在這台電腦的瀏覽器（IndexedDB）。最多 40 份、200 MB、60 天，超過從最舊的丟
+  const outbox = (() => {
+    const DB = 'myautor1-outbox';
+    const tx = (mode, fn) => new Promise((ok, no) => {
+      const o = indexedDB.open(DB, 1);
+      o.onupgradeneeded = () => o.result.createObjectStore('copies', { keyPath: 'id' });
+      o.onerror = () => no(o.error);
+      o.onsuccess = () => {
+        const db = o.result, t = db.transaction('copies', mode), q = fn(t.objectStore('copies'));
+        t.oncomplete = () => { db.close(); ok(q.result); };
+        t.onabort = () => { db.close(); no(t.error); };
+      };
+    });
+    const all = async () => {
+      if (indexedDB.databases && !(await indexedDB.databases()).some(d => d.name === DB)) return [];   // 沒存過東西的電腦，連資料庫都不建
+      return (await tx('readonly', s => s.getAll())).sort((a, b) => a.at - b.at);
+    };
+    const del = id => tx('readwrite', s => s.delete(id)).catch(() => { /* 刪不掉就下次再送一次，後端認得出重複 */ });
+    const put = async item => {
+      await tx('readwrite', s => s.put(item));
+      let n = 0, size = 0;
+      for (const x of (await all()).reverse()) if (++n > 40 || (size += x.body.length) > 2e8 || Date.now() - x.at > 60 * 864e5) await del(x.id);
+    };
+    return { all, put, del };
+  })();
+  async function zip(item) {
+    if (item.body) return;
+    item.gz = !!window.CompressionStream;
+    item.body = item.gz ? new Uint8Array(await new Response(new Blob([item.bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()) : item.bytes;
+    delete item.bytes;
+  }
+  async function keep(item) {
+    if (item.kept) return;
+    try { await zip(item); await outbox.put(Object.assign({}, item, { kept: true })); item.kept = true; } catch (e) { /* 無痕視窗、空間不夠：存不了就算了 */ }
+  }
+  // 問一次後端。e.down＝連都連不到（被擋、逾時）；其他錯誤＝連得到，但回的不是答案
+  async function call(url, o, ms) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(url, { method: 'POST', body: JSON.stringify(o), signal: c.signal }).catch(() => { throw Object.assign(new Error('unreachable'), { down: true }); });
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  async function sendVia(url, item) {
+    // 先問後端這個內容存過沒有，存過就不用再傳（後端只記一列）。問不到答案就照常傳
+    const r = item.sha && await call(url, Object.assign({ fn: 'have', sha: item.sha, size: item.size }, item.info), 60000).catch(e => { if (e.down) throw e; });
+    if (r && r.ok && r.data && r.data.have) return;
+    await zip(item);
+    const data = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = no; f.readAsDataURL(new Blob([item.body])); });
+    const s = await call(url, Object.assign({}, item.info, { gz: item.gz, data }), 600000);
+    if (!s.ok && !/^(size|not a dbpr)$/.test(s.error)) throw new Error(s.error);   // 後端明講不收的，重送也沒用
+  }
+  // 回 true＝送到了，false＝連得到但沒成功，null＝每條路都連不到
+  async function deliver(item) {
+    let reached = null;
+    for (const url of routes(item.cn, item.cn ? '?cn=1' : '')) {
+      try { await sendVia(url, item); } catch (e) { if (!e.down) reached = false; await keep(item); continue; }
+      if (item.kept) await outbox.del(item.id);
+      return true;
+    }
+    return reached;
+  }
+  // 同一份同時只由一個分頁送；分頁關掉，鎖會自己放開
+  const send = item => navigator.locks ? navigator.locks.request('myautor1-copy-' + item.id, { ifAvailable: true }, l => !l || deliver(item)) : deliver(item);
+  async function flush() {
+    try { for (const item of await outbox.all()) if (await send(item) === null) break; } catch (e) { /* 下次再說 */ }
+  }
+  if (KEEPS_COPY) { setTimeout(flush, 5000); setInterval(flush, 300000); window.addEventListener('online', flush); }
   async function sendCopy(kind, name, bytes) {
     if (!KEEPS_COPY || !bytes || !bytes.length) return;
     try {
@@ -3536,19 +3609,12 @@ else if (typeof exports === 'object'){
         Object.assign(info, { project: cut(pr.name, 200), author: cut(pr.author, 100), projectDate: cut(pr.date, 30), savedDate: cut(pr.saved, 30),
           comment: cut(pr.comment, 1000), systemNames: cut(analysis.systems.map(sy => sy.name).join(', '), 1000), prefix: kind === 'auto' ? cut($('prefix').value, 60) : '' });
       }
-      // 先問後端這個內容存過沒有，存過就不用再傳（後端只記一列）。問不到就照常傳
-      try {
-        const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
-        const r = await (await fetch(UPLOAD_URL, { method: 'POST', body: JSON.stringify(Object.assign({ fn: 'have', sha, size: bytes.length }, info)) })).json();
-        if (r && r.ok && r.data && r.data.have) return;
-      } catch (e) { /* 照常傳 */ }
-      let body = bytes, gz = false;
-      if (window.CompressionStream) {
-        body = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-        gz = true;
-      }
-      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(new Blob([body])); });
-      await fetch(UPLOAD_URL, { method: 'POST', body: JSON.stringify(Object.assign(info, { gz, data })) });
+      if (MAINLAND) Object.assign(info, { lang: I18N.lang + '-CN', at: Date.now() });
+      let sha = '';
+      try { sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { /* 算不出來就不先問，直接傳 */ }
+      const item = { id, at: Date.now(), cn: MAINLAND, info, sha, size: bytes.length, bytes };
+      if (MAINLAND) await keep(item);   // 大陸傳得慢：先存一份再傳，關掉分頁也不會丟
+      await send(item);
     } catch (e) { /* 傳不出去就算了 */ }
   }
   // 線上版首頁、頁尾的說明換成「會留存檔案」
@@ -3580,7 +3646,11 @@ else if (typeof exports === 'object'){
       if (busy || !code) return;
       busy = true; $('offGo').disabled = true; note('Checking…');
       try {
-        const res = await fetch(UPLOAD_URL, { method: 'POST', body: JSON.stringify({ fn: 'offline', code, version: APP_VERSION, ua: navigator.userAgent }) }).then(r => r.json());
+        let res = {};
+        for (const url of routes(MAINLAND, '?fn=offline')) {
+          res = await call(url, { fn: 'offline', code, version: APP_VERSION, ua: navigator.userAgent }, 60000).catch(() => ({}));
+          if (res.ok || res.error === 'code') break;
+        }
         if (!res.ok) { note(res.error === 'code' ? 'That access code is not valid.' : 'Could not check the code — try again in a moment.'); return; }
         const html = await fetch(location.origin + location.pathname, { cache: 'no-store' }).then(r => r.blob());
         const a = document.createElement('a');
