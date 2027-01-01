@@ -4128,8 +4128,8 @@ else if (typeof exports === 'object'){
       en: ['Amp temperature on MAIN can be switched off.', 'Blocks below move down when one grows.', 'New blocks go into free space.', 'Moved EQs stay put after a rename.', 'Pinch zoom no longer moves blocks.'],
       zh: ['MAIN 的後級溫度可以關掉。', '區塊變高時下面的會讓開。', '新增的區塊會放在空位。', '改名後拖過的 EQ 留在原位。', '兩指縮放不再動到區塊。'] },
     { t: '2027-01-01', w: ['Custom EQ'],
-      en: ['Splitting again replaces the old zones.', 'Each array gets its own column of zones.', 'Auto names follow the speakers you tick.'],
-      zh: ['再分區一次會換掉舊的。', '每串陣列分區後各有一欄。', '自動組名會跟著勾的喇叭改。'] },
+      en: ['Splitting again replaces the old zones.', 'Each array gets its own column of zones.', 'Auto names follow the speakers you tick.', 'Clicks right after typing a name now work.', 'Double-click a page name to rename it.'],
+      zh: ['再分區一次會換掉舊的。', '每串陣列分區後各有一欄。', '自動組名會跟著勾的喇叭改。', '打完名字直接點別處都有反應。', '雙擊頁名可以直接改名。'] },
     { t: '2027-01-01', w: ['Next station', '換站'],
       en: ['Same-name speakers no longer get mixed up.', 'Newly patched speakers join the groups.', 'Carried-over amp IDs no longer clash.'],
       zh: ['同名的喇叭不再套錯設定。', '新接的喇叭會進功能群組。', '帶過來的後級 ID 不再撞號。'] },
@@ -4903,10 +4903,15 @@ else if (typeof exports === 'object'){
   let held = false, menuOpen = null;
   const later = new Set(), flushLater = () => { if (held || menuOpen) return; const l = [...later]; later.clear(); l.forEach(f => f()); };
   function calm(f) { later.add(f); flushLater(); }
-  document.addEventListener('pointerdown', e => { held = true; menuOpen = e.target.closest ? e.target.closest('select') : null; }, true);
-  const released = () => setTimeout(() => { held = false; flushLater(); });
-  document.addEventListener('pointerup', released, true); document.addEventListener('pointercancel', released, true);
-  document.addEventListener('pointermove', e => { if (held && !e.buttons) released(); }, true);   // 在視窗外面放開的
+  // 用手指點的時候，放開之後才送 mousedown（欄位這時才失焦）、mouseup、click，所以 mousedown 再按住一次（2027-01-01 自己查到）
+  // 上一下放開的計時還沒到、又按下去（檔大、點得快）：取消它，不然會在按著的時候重畫
+  let relT = null;
+  const hold = e => { clearTimeout(relT); relT = null; held = true; menuOpen = e.target.closest ? e.target.closest('select') : null; };
+  const released = () => { clearTimeout(relT); relT = setTimeout(() => { relT = null; held = false; flushLater(); }); };
+  ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, hold, true));
+  ['pointerup', 'mouseup', 'pointercancel'].forEach(t => document.addEventListener(t, released, true));
+  // 放開的那一下沒收到（在視窗外面放開、按著的時候跳出提醒、Mac 的右鍵選單）：已經沒按著就照取消處理，不然區塊會黏在滑鼠上、喇叭格會自己勾（2027-01-01 自己查到）
+  document.addEventListener('pointermove', e => { if (held && !relT && !e.buttons) cv.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })); }, true);
   ['change', 'focusout', 'keydown'].forEach(t => document.addEventListener(t, e => { if (menuOpen && e.target === menuOpen) { menuOpen = null; setTimeout(flushLater); } }, true));
   // ---------- 分頁順序、整頁刪除（2026-12-09 回報的建議）----------
   // 分頁順序沒有另外存：Custom EQ 分頁照「組別清單裡第一次出現的順序」、空白頁照 blankPages 的順序，內建四頁固定在最前面、
@@ -5082,6 +5087,7 @@ else if (typeof exports === 'object'){
         const ren = e => {
           e.stopPropagation();
           const b = head.querySelector('b'), inp = document.createElement('input');
+          if (!b) return;   // 已經在改了又按一次 ✎：失焦時已經改好，等重畫就好
           inp.value = pgName; inp.maxLength = 60; inp.style.cssText = 'flex:1;min-width:6em;max-width:14em;font:inherit';
           let done = false;
           const fin = ok => { if (done) return; done = true; if (!(ok && renameCeqPage(pgName, inp.value))) calm(renderCustom); };
@@ -5093,9 +5099,13 @@ else if (typeof exports === 'object'){
           b.replaceWith(inp); inp.focus(); inp.select();
         };
         head.querySelector('.pren').onclick = ren;
-        head.querySelector('b').ondblclick = ren;
+        head.dataset.page = pgName;
       }
-      head.onclick = () => { ceqCollapsed.has(pgName) ? ceqCollapsed.delete(pgName) : ceqCollapsed.add(pgName); renderCustom(); };
+      head.onclick = e => {
+        ceqCollapsed.has(pgName) ? ceqCollapsed.delete(pgName) : ceqCollapsed.add(pgName); renderCustom();
+        // 雙擊頁名＝按 ✎。按第一下就重畫、標題換成新的，瀏覽器不會送 dblclick，所以看這是不是第二下（2027-01-01 自己查到）
+        if (pgName && e.detail === 2 && e.target.closest('b')) [...list.querySelectorAll('.psech')].find(h => h.dataset.page === pgName).querySelector('.pren').click();
+      };
       // 拖到段落標題 = 放到這一頁的最後
       head.ondragover = e => { if (hasFiles(e)) return; e.preventDefault(); head.classList.add('dragover'); };
       head.ondragleave = () => head.classList.remove('dragover');
@@ -5133,7 +5143,8 @@ else if (typeof exports === 'object'){
           : ce.eq === 1 ? '<span class="warn1">⚠ EQ1 is also the system EQ on the EQ page — both write the same curve</span>' : '');
       card.onclick = e => { if (e.target.closest('input,select,button,.tog')) return; if (ceqActive !== i) { ceqActive = i; ceqLast = null; renderCustom(); } };
       const name = card.querySelector('input');
-      name.onfocus = () => { if (ceqActive !== i) { ceqActive = i; renderCustom(); const n = list.querySelector('.gcard[data-i="' + i + '"] input'); n && n.focus(); } };
+      // 剛在 ✎ 打完頁名、還沒重畫就點進來：先重畫再把焦點放回來，不然放開滑鼠才重畫，欄位就沒了（2027-01-01 自己查到）
+      name.onfocus = () => { if (ceqActive !== i || later.has(renderCustom)) { ceqActive = i; renderCustom(); const n = list.querySelector('.gcard[data-i="' + i + '"] input'); n && n.focus(); } };
       // 邊打邊記：打完直接點格子時欄位不會失焦，格子那一下就重畫，以前打的名字會不見
       const was = { name: ce.name, auto: ce.auto };
       name.oninput = () => { const v = name.value.trim(); Object.assign(ce, v ? { name: v, auto: false } : was); };
@@ -5520,21 +5531,28 @@ else if (typeof exports === 'object'){
       ctWas.set(c, p);
     }
     if (!moved.size) return;
+    const now = new Map();   // 新路徑 → 跟著改名的那個模塊
     for (const t of customTargets) {
       const p = t.ceq && moved.get(ctKey(t.path));
       if (!p) continue;
       if (t.label === t.path[t.path.length - 1]) t.label = p[p.length - 1];
       ctKeys.set(ctKey(t.path) + ' ⚙', ctKey(p) + ' ⚙');
-      t.path = p.slice();
+      t.path = p.slice(); now.set(ctKey(p), t);
     }
+    // 以前叫這個名字的組已經不在了，它的模塊還在清單裡：只留改名的這一個，不然 MAIN 會有兩個一樣的（2027-01-01 自己查到）
+    customTargets = customTargets.filter(t => !t.ceq || !now.has(ctKey(t.path)) || now.get(ctKey(t.path)) === t);
     rekey('EQ', eqKeys); rekey('Main', ctKeys);
   }
   // 區塊照名字記位置（核心的 ceqKey、moduleKey）：組改名、換 EQ 時，拖過的位置、刪掉的、貼到別頁的那份都跟著換名字（2027-01-01）
+  // 新名字以前有別的組用過、那組已經不在了：它留下的那幾筆先丟掉，不然這一塊一改名就跳走、不見，或在別頁多出一份（2027-01-01 自己查到）
   function rekey(page, map) {
-    const nk = k => { const i = String(k).lastIndexOf('#'), b = map.get(String(k).slice(0, i)); return b ? b + k.slice(i) : k; };
-    const m = moves[page], was = Object.entries(m || {});
-    if (m) moves[page] = Object.assign(Object.fromEntries(was.filter(([k]) => nk(k) === k)), Object.fromEntries(was.map(([k, v]) => [nk(k), v]).filter(([k]) => !m[k])), m.__del ? { __del: m.__del.map(nk) } : {});
-    Object.values(moves).forEach(x => ((x && x.__paste) || []).forEach(ps => { if (ps && ps.src === page) ps.key = nk(ps.key); }));
+    const base = k => String(k).slice(0, String(k).lastIndexOf('#')), nk = k => map.has(base(k)) ? map.get(base(k)) + k.slice(k.lastIndexOf('#')) : k;
+    const names = new Set(map.values()), live = k => map.has(base(k)) || !names.has(base(k)), m = moves[page];
+    if (m) moves[page] = Object.assign(Object.fromEntries(Object.entries(m).filter(([k]) => live(k)).map(([k, v]) => [nk(k), v])), m.__del ? { __del: m.__del.filter(live).map(nk) } : {});
+    for (const x of Object.values(moves)) if (x && x.__paste) {
+      x.__paste = x.__paste.filter(ps => !ps || ps.src !== page || live(ps.key));
+      x.__paste.forEach(ps => { if (ps && ps.src === page) ps.key = nk(ps.key); });
+    }
     if (clip) clip.list.forEach(o => { if (o.src === page) o.key = nk(o.key); });
   }
   const ctInfo = t => ctChoices().find(g => !!g.ceq === !!t.ceq && ctKey(g.path) === ctKey(t.path));
@@ -5573,13 +5591,13 @@ else if (typeof exports === 'object'){
     if (!v || v === old) return false;
     if (pageTaken(v, v, old)) { takenMsg(v); return false; }
     ceqs.forEach(c => { if (c.page === old) c.page = v; });
-    if (moves[old]) { moves[v] = moves[old]; delete moves[old]; }
+    if (moves[old]) { moves[v] = moves[old]; delete moves[old]; } else delete moves[v];   // 以前那個同名的頁留下的不要接手
     if (ceqCollapsed.has(old)) { ceqCollapsed.delete(old); ceqCollapsed.add(v); }
     if (clip && clip.page === old) clip.page = v;
     delete pageNames[old]; pageNames[v] = v;
     if (pageZoom[old]) { pageZoom[v] = pageZoom[old]; delete pageZoom[old]; }
     navShow = navShown().map(k => k === old ? v : k);
-    renderCustom();
+    calm(renderCustom);
     autoRegen();
     return true;
   }
