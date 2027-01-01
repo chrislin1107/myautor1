@@ -1230,7 +1230,7 @@ else if (typeof exports === 'object'){
   };
 
   // 左半邊：Overview、AP、AES/DS Sync、MILAN Sync、Fallback 4CH / 16CH（主備訊號）
-  // 座標與欄位值逐列抄自 AutoR1 3.0 的 Auto Main 頁。
+  // 座標與欄位值逐列抄自 AutoR1 3.0 的 Auto Main 頁。只有 MILAN 的 Clock 框改過：50 → 57，R1 才不會把 Unknown 的 U 切掉（Chris 2027-01-01）
   // [區塊, Type, X, Y, W, H, 名稱, Flags, MainColor, SubColor, LabelColor, LabelAlignment, ActionType,
   //  TargetType, 目標群組, TargetProperty, TargetRecord, LimitMin, LimitMax, ThresholdValue, Alignment, 確認開, 確認關]
   const LEFT = [
@@ -1248,7 +1248,7 @@ else if (typeof exports === 'object'){
     ["aes", 12, 10, 296, 110, 128, "AES/DS Sync", 70, 17, 1, 19, 64, 0, 0, "aes", "", 65535, 0, 0, 0, 132, null, null],
     ["milan", 12, 120, 296, 110, 128, "MILAN Sync", 70, 17, 1, 19, 64, 0, 0, "milan", "", 65535, 0, 0, 0, 132, null, null],
     ["aes", 9, 54, 330, 50, 24, "AES", 6, -1, -1, 1, 1, 1, 0, "aes", "Input_Digital_Sync", 1, 0, 0, 0, 130, null, null],
-    ["milan", 9, 166, 330, 50, 24, "Clock", 6, -1, -1, 1, 1, 1, 0, "milan", "Status_Milan_MediaClockType", 0, 0, 0, 0, 130, null, null],
+    ["milan", 9, 166, 330, 57, 24, "Clock", 6, -1, -1, 1, 1, 1, 0, "milan", "Status_Milan_MediaClockType", 0, 0, 0, 0, 130, null, null],
     ["aes", 11, 33, 368, 22, 13, "D1", 22, 19, 1, 1, 64, 0, 0, "aes", "", 65535, 0, 0, 0, 132, null, null],
     ["aes", 8, 60, 370, 10, 10, null, 6, 10, 5, 1, 64, 1, 0, "aes", "Input_Digital_DsDataPri", 1, 0, 0, 1, 132, null, null],
     ["aes", 8, 85, 370, 10, 10, null, 6, 12, 5, 1, 64, 1, 0, "aes", "Input_Digital_DsDataSec", 1, 0, 0, 1, 132, null, null],
@@ -4081,8 +4081,8 @@ else if (typeof exports === 'object'){
       en: ['Re-patched amps no longer drive other systems.', 'Unticked sides are no longer controlled.', 'New systems always get their own column.', 'Overview reaches every ticked speaker.'],
       zh: ['後級改過接線不會控制到別組。', '沒勾的那一邊不再被控制。', '新加的系統不再少一欄。', 'Overview 控制得到全部喇叭。'] },
     { t: '2027-01-01', w: ['R1'],
-      en: ['Check lists blocks you changed in R1.', 'Your own R1 buttons keep working.', 'Blank pages keep your items after a new prefix.', 'Files that keep an old prefix open in R1.'],
-      zh: ['在 R1 改過的區塊會先提醒。', '自己做的按鈕重新產生後照樣能用。', '換字首後空白頁的東西會留著。', '留著舊字首的檔 R1 打得開。'] },
+      en: ['Check lists blocks you changed in R1.', 'The MILAN Clock box shows the whole word.', 'Your own R1 buttons keep working.', 'Blank pages keep your items after a new prefix.', 'Files that keep an old prefix open in R1.'],
+      zh: ['在 R1 改過的區塊會先提醒。', 'MILAN 的 Clock 框不再切到字。', '自己做的按鈕重新產生後照樣能用。', '換字首後空白頁的東西會留著。', '留著舊字首的檔 R1 打得開。'] },
     { t: '2027-01-01', w: ['Pages', 'Pages 分頁'],
       en: ['Amp temperature on MAIN can be switched off.', 'Blocks below move down when one grows.', 'New blocks go into free space.', 'Moved EQs stay put after a rename.', 'Pinch zoom no longer moves blocks.'],
       zh: ['MAIN 的後級溫度可以關掉。', '區塊變高時下面的會讓開。', '新增的區塊會放在空位。', '改名後拖過的 EQ 留在原位。', '兩指縮放不再動到區塊。'] },
